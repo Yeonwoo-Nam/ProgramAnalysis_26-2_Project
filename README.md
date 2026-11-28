@@ -48,44 +48,17 @@ make clean
 | `src/Foundations/` | Predicate sets, CPOs, least fixed points, and the Kleene theorem. |
 | `src/Language/` | Syntax, concrete transitions, and the collecting interpreter. |
 | `src/Abstract/` | The shared domain record, both abstract analyses, and soundness. |
-| `src/Watermark/` | Residue sets, interval/congruence template constraints, the Project 2 domain and transfers, and watermark absence proofs. |
+| `src/Watermark/` | Residue sets, interval/congruence template constraints, the Project 2 domain instance, and watermark absence proofs. |
 | `src/Examples/` | Domain instances, proved semantic examples, an end-to-end watermark certificate, and the assumptions audit. |
 
-Arithmetic and transfer definitions are executable. Classical choice is used
+Arithmetic and operator definitions are executable. Classical choice is used
 to select descriptor abstractions of arbitrary predicate sets; arbitrary joins
 use those abstractions. The assumptions audit reports these dependencies
 explicitly. No proof is admitted, and no finite-height or widening assumption
 is required.
 
-Project 2 follows the write-up in five files:
-
-- `src/Watermark/AbstractMemory.v`: descriptor domains, concretization and
-  classical abstraction, templates, a single `WaterMemory` record storing
-  `Residues` and `Scalar`, and Galois connections
-  (Section 1). Definitions and properties are separate blocks.
-- `src/Watermark/Numeric.v`: residue, interval, congruence, scalar, and value
-  arithmetic and its properties
-  (Section 2). Definitions and properties are separate blocks.
-- `src/Watermark/Operators.v`: affine normalization, expression evaluation,
-  template substitution, assignment, stores, guards, and computed goto (Section 3).
-  Input and dereference occurrences are independent affine atoms; normalization
-  is also attempted within subexpressions. Comparisons normalize the operand
-  difference and test its negative and nonnegative parts for emptiness using
-  both intervals and congruences. This file contains definitions only.
-- `src/Watermark/OperatorProperty.v`: monotonicity and soundness proofs for
-  the executable operators.
-- `src/Watermark/Domain.v`: the `specification_domain` instance of the generic
-  `AbstractDomain` record and watermark absence theorems for the generic analysis.
-  Definitions and properties are separate blocks.
-
-The domain uses the practical operators from the write-up. It uses the generic
-transition and interpreter frameworks without a separate watermark analyzer.
-`src/Examples/ExecutableExamples.v` checks the executable arithmetic and
-operators; `src/Examples/TexAlignment.v` checks the interval table, address
-classification, and the five precision limitations in Section 4.
-`src/Examples/WatermarkExamples.v` includes the generic invariant certificate.
-
-`make audit` checks all five modules and the examples with `Print Assumptions`
+Project 2 follows the write-up in five modules under `src/Watermark/`.
+`make audit` checks these modules and the examples with `Print Assumptions`
 and `coqchk`.
 
 ## Definition and theorem locations
@@ -99,3 +72,12 @@ and `coqchk`.
 | Exercise 2: collecting interpreter | `outputs` | [src/Language/Interpreter.v:42](src/Language/Interpreter.v#L42) |
 | Exercise 2: abstract interpreter | `outputs_sharp` | [src/Abstract/Interpreter.v:35](src/Abstract/Interpreter.v#L35) |
 | Exercise 2: interpreter soundness theorem | `outputs_sound` | [src/Abstract/InterpreterSound.v:69](src/Abstract/InterpreterSound.v#L69) |
+| --- | --- | --- |
+| Project 2: abstract memory | `WaterMemory` | [src/Watermark/AbstractMemory.v:141](src/Watermark/AbstractMemory.v#L141) |
+| Project 2: expression evaluation | `eval_expr` | [src/Watermark/Operators.v:151](src/Watermark/Operators.v#L151) |
+| Project 2: expression soundness | `eval_expr_sound` | [src/Watermark/OperatorProperty.v:342](src/Watermark/OperatorProperty.v#L342) |
+| Project 2: memory operators | `assign_op`, `store_op`, `assume_op`, `target_op` | [src/Watermark/Operators.v:172](src/Watermark/Operators.v#L172) |
+| Project 2: operator soundness | `assign_op_sound`, `store_op_sound`, `assume_op_sound`, `target_op_sound` | [src/Watermark/OperatorProperty.v:377](src/Watermark/OperatorProperty.v#L377) |
+| Project 2: domain instance | `specification_domain` | [src/Watermark/Domain.v:20](src/Watermark/Domain.v#L20) |
+| Project 2: invariant certificate soundness | `checked_invariant_absence` | [src/Watermark/Domain.v:63](src/Watermark/Domain.v#L63) |
+| --- | --- | --- |
