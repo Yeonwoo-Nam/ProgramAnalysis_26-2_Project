@@ -1,12 +1,11 @@
 % Build: latexmk -cd -pdf doc/project2/project2_solution.tex
 \documentclass[a4paper,10pt]{article}
-\usepackage[a4paper,left=15mm,right=15mm,top=15mm,bottom=20mm]{geometry}
+\usepackage[a4paper,left=17mm,right=17mm,top=16mm,bottom=20mm]{geometry}
 \usepackage[utf8]{inputenc}
 \usepackage{kotex}
-\usepackage{amsmath,amssymb,mathtools}
-\usepackage{enumitem,booktabs}
+\usepackage{amsmath,amssymb,mathtools,amsthm,stmaryrd}
+\usepackage{enumitem,booktabs,array}
 \usepackage[hidelinks]{hyperref}
-
 \newcommand{\ps}[1]{\mathcal P(#1)}
 \newcommand{\addr}{\operatorname{addr}}
 \newcommand{\Msharp}{M^\sharp}
@@ -15,251 +14,446 @@
 \newcommand{\Csharp}{C^\sharp}
 \newcommand{\Ssharp}{S^\sharp}
 \newcommand{\remN}[1]{\overline{#1}}
-
-\title{프로그램분석 26F Project 2\\[2pt]
-  \large Abstract domain 제안}
+\newcommand{\val}[1]{\llbracket #1\rrbracket}
+\newcommand{\post}{\operatorname{post}}
+\newcommand{\Reach}{\operatorname{Reach}}
+\newcommand{\FV}{\operatorname{FV}}
+\newtheorem{proposition}{명제}
+\newtheorem{lemma}[proposition]{보조정리}
+\title{프로그램분석 26F Project 2}
 \author{2024-21504 남연우(Yeonwoo Nam)}
 \date{}
-
 \begin{document}
 \maketitle
 
-\paragraph{범위.}
-현재 문서는 워터첵 분석기에 사용할 요약 의미공간을 제안하는 초안이다.
-구체적인 요약 의미연산자 정의와 그 안전성 증명은 이후에 작성한다.
-분석 방식은 Project~1의 transition style을 사용하여,
-종료 시점뿐 아니라 모든 도달 가능한 프로그램 지점의 메모리를 추적한다.
+\paragraph{}
+Project~1의 transition style을 사용한다.
+$V$는 strict total order $\prec$를 갖는 프로그램 변수의 유한집합이고,
+$\addr:V\hookrightarrow\mathbb Z$는 단사함수이다. 다음 표기를 사용한다:
+\begin{gather*}
+ \mathrm{M}=\mathbb Z\to\mathbb Z,\quad
+ m_x=m(\addr(x)),\quad 
+ N=260401,\quad\mathbb Z_N=\{0,\ldots,N-1\},\quad\remN z=z\bmod N.
+\end{gather*}
+% 검출할 성질은
+% \[
+%  \mathrm{P1}(m)\iff\exists x\in V.\ \remN{m_x}=123,\qquad
+%  \mathrm{P2}(m)\iff\exists x,y\in V.\ x\ne y\land m_x+m_y=123
+% \]
+% 이며, 초기 지점과 종료 지점을 포함한 모든 도달 상태를 검사한다.
 
-\paragraph{기본 설정.}
-$N=260401$로 두고, 분석할 프로그램에 등장하는 변수들의 유한집합을 $V$라 하자.
-Project~1과 같이 메모리는 $m:\mathbb Z\to\mathbb Z$이고,
-변수 $x$의 값은 $m(\addr(x))$이다.
-변수 주소 함수 $\addr$는 단사이며, 추적하지 않는 주소의 메모리도 존재한다.
-성질 P1과 P2의 대상은 $V$에 속한 변수들이고, P2에서는 서로 다른 두 변수를 고려한다.
-초기 메모리집합 $M_0$는 주어진 매개변수로 유지한다.
-
-\paragraph{제안하는 요약 메모리.}
-P1을 위해 변수별 나머지를 추적하고,
-P2를 위해 변수 및 두 변수의 합과 차에 대한 interval 및 congruence 정보를 추적한다.
-구체적으로 다음 곱공간을 사용한다:
+\section*{1. 요약 의미공간}
+\paragraph{성분 공간.}
+\begin{align*}
+ \Rsharp&=\ps{\mathbb Z_N},\\
+ \Isharp&=\{\bot_I\}\uplus
+   \{[\ell,u]\mid\ell\in\mathbb Z\cup\{-\infty\},\
+                    u\in\mathbb Z\cup\{+\infty\},\ \ell\le u\},\\
+ \Csharp&=\{\bot_C\}\uplus\{\langle0,r\rangle\mid r\in\mathbb Z\}\\
+ &\quad\uplus\{\langle d,r\rangle\mid d\in\mathbb Z_{>0},\ r\in\mathbb Z,\ 0\le r<d\},\\
+ \Ssharp&=\Isharp\times\Csharp.
+\end{align*}
+로 정의한다. 각 공간의 최소·최대 원소는
 \[
- \boxed{
- \Msharp=(V\to\Rsharp)\times(T\to\Ssharp),
- \qquad \Ssharp=\Isharp\times\Csharp.
- }
+ \bot_R=\emptyset,\qquad
+ \top_R=\mathbb Z_N,\qquad\top_I=[-\infty,+\infty],\qquad\top_C=\langle1,0\rangle.
 \]
-여기서 $T$는 추적할 식(template)의 유한집합이다:
+이다.
+\paragraph{성분별 추상화 함수.}
+$\alpha_I:\ps{\mathbb Z}\to\Isharp$와 $\gamma_I:\Isharp\to\ps{\mathbb Z}$를
+\begin{gather*}
+ \alpha_I(X)=
+ \begin{cases}
+ \bot_I&X=\emptyset,\\
+ [\inf X,\sup X]&X\ne\emptyset
+ \end{cases},\\
+ \gamma_I(\bot_I)=\emptyset,\qquad
+ \gamma_I([\ell,u])=\{z\in\mathbb Z\mid\ell\le z\le u\}
+\end{gather*}
+로 정의하고,
+$\alpha_C:\ps{\mathbb Z}\to\Csharp$와 $\gamma_C:\Csharp\to\ps{\mathbb Z}$를
+\begin{gather*}
+ \alpha_C(X)=
+ \begin{cases}
+ \bot_C&X=\emptyset,\\
+ \langle0,c\rangle&X=\{c\},\\
+ \langle d_X,\min\{x\bmod d_X\mid x\in X\}\rangle
+ &\begin{aligned}[t]
+ &|X|\ge2,\\
+ &d_X=\max\{d\in\mathbb Z_{>0}\mid\forall u,v\in X.\ d\mid(u-v)\}
+ \end{aligned}
+ \end{cases},\\
+ \gamma_C(\bot_C)=\emptyset,\qquad
+ \gamma_C(\langle d,r\rangle)=\{dq+r\mid q\in\mathbb Z\}
+\end{gather*}
+로 정의한다. 순서는
 \[
- T=\{x\mid x\in V\}
-   \cup\{x+y,\ x-y\mid x,y\in V,\ x\prec y\}.
+ R\sqsubseteq_R S\iff R\subseteq S,\qquad
+ a\sqsubseteq_D b\iff\gamma_D(a)\subseteq\gamma_D(b)\quad(D\in\{I,C\})
 \]
-$\prec$는 같은 변수 쌍을 한 번만 저장하기 위한 임의의 고정 전순서이다.
-요약 메모리 원소를 $a=(\rho,\kappa)$로 쓴다.
+로 정의한다.
 
-\paragraph{1. P1: 나머지 집합.}
-$\mathbb Z_N=\{0,\ldots,N-1\}$로 두고,
+% \paragraph{Template.}
+% $T$를 다음 형식적 식들의 집합으로 정의한다:
+% \[
+%  T=\{x\mid x\in V\}\cup
+%    \{x+y\mid x,y\in V,\ x\prec y\}\cup
+%    \{x-y\mid x,y\in V,\ x\prec y\}.
+% \]
+% $t\in T$의 평가와 자유변수는
+% \[
+%  \begin{array}{c|ccc}
+%  t&x&x+y&x-y\\\hline
+%  t(m)&m_x&m_x+m_y&m_x-m_y\\
+%  \FV(t)&\{x\}&\{x,y\}&\{x,y\}
+%  \end{array}
+% \]
+% 로 정의한다.
+
+\paragraph{요약 메모리.}
 \[
- \Rsharp=\ps{\mathbb Z_N},\qquad
- R\sqsubseteq_R S\iff R\subseteq S
+ \Msharp=(V\to\Rsharp)\times(T\to\Ssharp) \text{, where }
+ T=\{x\mid x\in V\}\cup
+   \{x+y\mid x,y\in V,\ x\prec y\}\cup
+   \{x-y\mid x,y\in V,\ x\prec y\}.
 \]
-로 정의한다. $\remN{z}=z\bmod N\in\mathbb Z_N$로 표기하면,
-$\rho(x)=R$의 의미는
+추상화와 실제화의 타입 및 정의는
+\begin{gather*}
+ \alpha_M:\ps{\mathrm{M}}\to\Msharp,\qquad
+ \gamma_M:\Msharp\to\ps{\mathrm{M}},\\
+ \alpha_M(X)=
+ \bigl(x\mapsto\{\remN{m_x}\mid m\in X\},\
+       t\mapsto\alpha_S(\{t(m)\mid m\in X\})\bigr),\\
+ \gamma_M(\rho,\kappa)=
+ \{m\in\mathrm{M}\mid
+   (\forall x\in V.\ \remN{m_x}\in\rho(x))\land
+   (\forall t\in T.\ t(m)\in\gamma_S(\kappa(t)))\}.
+\end{gather*}
+
+\begin{proposition}[완비격자와 Galois connection]
+$(\Msharp,\sqsubseteq_M)$은 완비격자이며, 모든
+$b\in\Msharp$, $X\subseteq\mathrm{M}$에 대해
 \[
- \remN{m(\addr(x))}\in R
+ \alpha_M(X)\sqsubseteq_M b\iff X\subseteq\gamma_M(b).
 \]
-이다. 최하원소는 $\emptyset$, 최상원소는 $\mathbb Z_N$이고,
-합류점에서는 가능한 나머지들의 합집합을 취한다.
-예를 들어 $\rho(x)=\{0,1\}$이면 정확한 정숫값은 모르더라도
-$x$가 P1을 만족하지 않는다는 것은 알 수 있다.
+\end{proposition}
+이 명제의 증명은 생략한다.
 
-산술은 나머지에 대해 계산할 수 있다. 예를 들어 덧셈은
+\section*{2. 수치 연산}
+\paragraph{나머지 연산.}
+$R,S\in\Rsharp$에 대해
+\begin{gather*}
+ R+^\sharp S=\{\remN{r+s}\mid r\in R,\ s\in S\},\qquad
+ -^\sharp R=\{\remN{-r}\mid r\in R\},\\
+ R\times^\sharp S=\{\remN{rs}\mid r\in R,\ s\in S\},\qquad
+ R\sqcup_R S=R\cup S
+\end{gather*}
+를 사용한다. 각 집합은 $\mathbb Z_N$의 부분집합이므로 유한하다.
+
+\paragraph{Interval 연산.}
+$I=[\ell,u]$, $J=[\ell',u']$에 대해
+\begin{gather*}
+ I+^\sharp J=[\ell+\ell',u+u'],\qquad
+ -^\sharp I=[-u,-\ell],\\
+ I\sqcup_I J=[\min(\ell,\ell'),\max(u,u')].
+\end{gather*}
+곱셈 $I\times^\sharp J$는 다음 표로 정의한다. 조건은 위에서 아래로,
+왼쪽에서 오른쪽으로 순서대로 적용한다:
 \[
- R+^\sharp S=\{\remN{r+s}\mid r\in R,\ s\in S\}
+ \renewcommand{\arraystretch}{1.5}
+ \begin{array}{c|ccc}
+ I\backslash J&\ell'\ge0&u'\le0&\text{else}\\\hline
+ \ell\ge0&[\ell\ell',uu']&[u\ell',\ell u']&[u\ell',uu']\\
+ u\le0&[\ell u',u\ell']&[uu',\ell\ell']&[\ell u',\ell\ell']\\
+ \text{else}&[\ell u',uu']&[u\ell',\ell\ell']
+   &[\min(\ell u',u\ell'),\max(\ell\ell',uu')]
+ \end{array}
 \]
-로 근사한다. 상수 $n$은 $\{\remN{n}\}$,
-\texttt{readInt}는 $\mathbb Z_N$으로 근사한다.
-
-\paragraph{2. P2: template별 interval과 congruence.}
-초기 제안의 flat constant domain은 서로 다른 두 상수의 join이 곧 $\top$이다.
-따라서 합이 변하지만 $123$은 될 수 없는 경우를 자주 놓친다.
-P2의 부재를 증명하려면 합이 하나의 상수라는 사실보다
-\emph{합이 가질 수 없는 값}에 대한 정보를 더 오래 유지해야 한다.
-이를 위해 각 template의 값을 다음 두 성분으로 요약한다.
-
-\begin{itemize}[leftmargin=*,itemsep=3pt]
- \item $\Isharp$: 정수 interval $[\ell,u]\cap\mathbb Z$와 공집합.
- 하한에는 $-\infty$, 상한에는 $+\infty$를 허용한다.
- \item $\Csharp$: 정수 congruence $d\mathbb Z+r$와 공집합.
- 여기서 $d\ge0$이며, $d=0$이면 singleton $\{r\}$,
- $d=1$이면 모든 정수 $\mathbb Z$를 나타낸다.
-\end{itemize}
-
-$\kappa(t)=(I_t,C_t)$의 의미는 다음과 같다:
+% 상수배는 $k\cdot^\sharp I:=[k,k]\times^\sharp I$로 정의한다.
+끝점의 곱은 무한대의 부호를 따르되
+$0\cdot(\pm\infty)=(\pm\infty)\cdot0=0$으로 둔다.
+산술 연산에서 $\bot_I$ 입력은 $\bot_I$로 전파한다.
+각 경우에 곱집합의 하한과 상한을 취하므로
 \[
- t(m)\in\gamma_S(I_t,C_t)
-       :=\gamma_I(I_t)\cap\gamma_C(C_t).
+ I\times^\sharp J=\alpha_I(\{xy\mid x\in\gamma_I(I),\ y\in\gamma_I(J)\})
 \]
-즉, 가능한 값이 interval 안에 있으면서 congruence도 만족한다.
-최상원소는 $([-\infty,+\infty],\mathbb Z)$이고,
-상수 $c$는 $([c,c],0\mathbb Z+c)$로 표현할 수 있다.
-이와 같이 interval과 congruence를 결합한 공간은
-strided interval로 볼 수 있다. 두 성분 사이의 정보 교환(reduction)은
-추후 연산자 설계에서 추가할 수 있다.\footnote{Interval과 congruence의
-곱 및 reduction에 대해서는 Antoine Min\'e,
-\emph{Tutorial on Static Inference of Numeric Invariants by Abstract Interpretation},
-\S6.2를 참고한다:
-\url{https://perso.lip6.fr/Antoine.Mine/publi/article-mine-FTiPL17.pdf}.}
+이며, 따라서 모든 실제 곱을 포함하는 최소 interval을 얻는다.
 
-차이는 다음 예들에서 드러난다. 아래는 한 지점의 특정 template에 대한 예이다.
+\paragraph{Congruence 연산.}
+$C=\langle d,r\rangle$, $D=\langle e,s\rangle$에 대해
+\begin{align*}
+ -^\sharp C&=\langle d,-r\rangle,&
+ k\cdot^\sharp C&=\langle|kd|,kr\rangle,\\
+ C+^\sharp D&=\langle\gcd(d,e),r+s\rangle,&
+ C\times^\sharp D&=\langle\gcd(de,ds,er),rs\rangle.
+\end{align*}
+Gcd는 인수의 부호와 무관하게 음이 아닌 값으로 잡는다.
+연산 결과 $\langle d,r\rangle$는 $d>0$일 때
+$\langle d,r\bmod d\rangle$로 정규화한다.
+산술 연산에서 $\bot_C$ 입력은 $\bot_C$로 전파한다. 두 congruence의 합류는
+\[
+ \langle d,r\rangle\sqcup_C\langle e,s\rangle
+ =\langle\gcd(d,e,r-s),r\rangle.
+\]
+
+\paragraph{값의 요약.}
+식의 값은 세 성분을 함께 사용하여 요약한다:
+\[
+ \mathcal V^\sharp=\Rsharp\times\Ssharp,\qquad
+ \gamma_V(R,(I,C))=\{z\in\mathbb Z\mid\remN z\in R,\ z\in\gamma_I(I)\cap\gamma_C(C)\}.
+\]
+정수 $c$의 정확한 요약을 $\widehat c=(\{\remN c\},([c,c],\langle0,c\rangle))$라
+쓰고, $\top_V=(\top_R,(\top_I,\top_C))$로 둔다.
+값의 덧셈, 곱셈, 부호 반전과 상수배는 세 성분에 각각 위 연산을 적용한다.
+각 성분의 안전성에서, 예를 들어
+\[
+ z\in\gamma_V(v^\sharp),\ w\in\gamma_V(w^\sharp)
+ \ \Longrightarrow\ z+w\in\gamma_V(v^\sharp+^\sharp w^\sharp)
+\]
+가 성립한다. 곱셈, 부호 반전과 상수배도 마찬가지이다.
+
+\section*{3. 식 평가와 메모리 연산자}
+\paragraph{식의 요약 평가.}
+$m\vdash E\Downarrow v$는 메모리 $m$에서 식 $E$가 정수 $v$로 평가될 수
+있다는 뜻이다. 비결정적 입력은 모든 정수로 평가될 수 있다.
+$a=(\rho,\kappa)$에서 변수 $x$의 값 요약을
+$\nu_a(x)=(\rho(x),\kappa(x))$라 쓴다.
+식의 요약 평가 $\val E^\sharp(a)\in\mathcal V^\sharp$는 다음과 같이 정의한다.
+
+입력과 간접 읽기의 각 출현을 서로 독립적인 원자 $u_i$로 두고,
+affine 식은 같은 변수의 계수를 모아
+$E=c+\sum_{x\in V}k_xx+\sum_i a_i u_i$로 정규화한다.
+각 $u_i$의 요약 $\eta_a(u_i)$는 아래 표의 해당 규칙으로 평가하고,
+\[
+ \val E^\sharp(a)=\widehat c+^\sharp
+       \sum_{\substack{x\in V\\k_x\ne0}}^\sharp k_x\cdot^\sharp\nu_a(x)
+       +^\sharp\sum_{\substack{i\\a_i\ne0}}^\sharp a_i\cdot^\sharp\eta_a(u_i)
+\]
+로 계산한다. 빈 합은 $\widehat0$이다.
+예를 들어 $x+x$는 $2x$, $x-x$는 $0$으로 계산한다.
+전체 식을 정규화할 수 없으면 구조에 따른 다음 규칙을 적용하되,
+각 부분식에서도 정규화를 시도한다.
 \begin{center}
-\begin{tabular}{lll}
+\begin{tabular}{p{.28\linewidth}p{.64\linewidth}}
 \toprule
-가능한 합 & Flat constants & Interval $\cap$ congruence \\
+식 & 요약 평가\\
 \midrule
-$\{100,110\}$ & $\top$ & $[100,110]\cap10\mathbb Z$ \\
-$\{122,124\}$ & $\top$ & $[122,124]\cap2\mathbb Z$ \\
-$2\mathbb Z$ & $\top$ & $\mathbb Z\cap2\mathbb Z$ \\
+$c$, $\&x$ & $\widehat c$, $\widehat{\addr(x)}$\\
+$x$ & $\nu_a(x)$\\
+$E_1+E_2$, $E_1E_2$, $-E$ & 부분식의 요약에 해당 수치 연산 적용\\
+$E_1<E_2$ & 아래의 차이식 기반 비교 규칙 적용\\
+$\mathsf{readInt}$ & $\top_V$\\
+$*x$ & $\sigma(\kappa(x))=\bot$이면 $\bot_V$;
+$\sigma(\kappa(x))=\addr(y)$인 $y\in V$가 있으면 $\nu_a(y)$;
+그 밖에는 $\top_V$\\
 \bottomrule
 \end{tabular}
 \end{center}
-세 경우 모두 새로운 표현에서는 $123$을 배제할 수 있다.
-특히 $122$와 $124$의 join에서 interval만 사용하면 $123$이 포함되지만,
-congruence 성분은 짝수라는 사실을 유지한다.
-
-\paragraph{Congruence가 P2에 주는 정보.}
-$C_{x+y}=d\mathbb Z+r$이고 $d>0$이면,
+공집합과 단일값의 판별에는 다음 함수
+$\sigma:\Ssharp\to\mathbb Z\uplus\{\bot,\top\}$를 사용한다:
 \[
- x+y=123\quad\Longrightarrow\quad d\mid(123-r).
+ \sigma(I,C)=
+ \begin{cases}
+ \bot&\gamma_I(I)\cap\gamma_C(C)=\emptyset,\\
+ p&\gamma_I(I)\cap\gamma_C(C)=\{p\},\\
+ \top&\text{그 밖의 경우}.
+ \end{cases}
 \]
-따라서 $d\nmid(123-r)$이면 이 변수 쌍은 P2를 만족할 수 없다.
-$d=0$인 singleton의 경우에는 $r\ne123$인지 검사한다.
-반대로 congruence에 $123$이 포함된다는 사실만으로
-P2가 실제로 발생한다고 결론낼 수는 없다.
+% $\sigma(\kappa(x))=p$이면 모든 $m\in\gamma_M(a)$에서 $m_x=p$이다.
+% 나머지가 같다는 사실만으로 두 주소를 같은 셀로 취급하지 않는다.
+서로 다른 입력 출현에는 같은 원자를 사용하지 않는다.
+따라서 $\mathsf{readInt}-\mathsf{readInt}$를 $0$으로 소거하지 않는다.
 
-피연산자를 독립적으로 요약하여 계산하는 표준적인 식 평가에서도
-congruence는 유용하다. 예를 들어 다음 명령들을 생각하자:
-\begin{quote}\ttfamily
- x := 2 * readInt;\\
- y := 2 * readInt
-\end{quote}
-각 변수에 대해 $C_x=C_y=2\mathbb Z$를 얻으므로,
-독립적인 덧셈 평가만으로도
+비교식에서는 차이식도 위의 정규화 규칙으로 평가하여
 \[
- C_x+^\sharp C_y=2\mathbb Z+2\mathbb Z=2\mathbb Z
+ \val{E_1-E_2}^\sharp(a)=(R_D,(I_D,C_D))
 \]
-를 얻는다. 두 interval이 모두 무한 범위여도 합은 짝수이므로 $123$을 배제한다.
-이 예는 마지막 지점의 한 변수 쌍에 관한 것이며,
-프로그램 전체의 P1 또는 P2 부재를 뜻하지는 않는다.
-
-\paragraph{도메인의 표현력과 연산자의 정확도.}
-Template을 추가하는 것만으로 변수 사이의 상관관계를 자동으로 추론하지는 않는다.
-예를 들어 \texttt{x := readInt; y := x} 직후에
-각 변수의 congruence는 $C_x=C_y=\mathbb Z$이다.
-독립적인 덧셈 평가는
+를 구한다. Interval의 meet $\sqcap_I$는 $\bot_I\sqcap_I I=I\sqcap_I\bot_I=\bot_I$이고,
+$[\ell,u]\sqcap_I[p,q]$는 $L=\max(\ell,p)$, $U=\min(u,q)$에 대해
+$L\le U$이면 $[L,U]$, 아니면 $\bot_I$로 정의한다.
 \[
- C_x+^\sharp C_y=\mathbb Z+\mathbb Z=\mathbb Z
+ s_-=(I_D\sqcap_I[-\infty,-1],C_D),\qquad
+ s_+=(I_D\sqcap_I[0,+\infty],C_D)
 \]
-를 내놓으며, 이는 안전한 근사이다.
-실제로는 $x+y=2x\in2\mathbb Z$이지만,
-이 사실은 앞의 독립적인 계산만으로 얻어지지 않는다.
-제안한 공간은 이를 $x+y$ template에 표현할 수 있다.
-다만 그 정보를 얻으려면 \texttt{y := x}의 대입 연산자가
-$(x+y)[y\leftarrow x]=x+x=2x$처럼 치환 및 affine 정규화를 수행하도록
-별도로 정의하고 안전성을 확인해야 한다.
-$x-y$ template도 복사 관계와 상대적인 차이를 표현하기 위해 포함한 것이며,
-그 관계를 유지하는 연산자는 별도 설계 대상이다.
-
-Interval 성분은 $\pm x\pm y\le c$ 형태의 제약을 표현하므로,
-octagon 계열의 관계형 추상화로 볼 수 있다.\footnote{Antoine Min\'e,
-\emph{The Octagon Abstract Domain}:
-\url{https://mine.perso.lip6.fr/publi/article-mine-HOSC06.pdf}.}
-여기에 template별 congruence를 추가하여 범위뿐 아니라
-짝홀성, 일정 간격의 값들, 정확한 상수도 함께 표현한다.
-Octagon의 closure나 관계형 대입 연산자가 이 공간 정의만으로 주어지는 것은 아니다.
-
-\paragraph{곱공간의 해석과 순서.}
-요약 메모리의 의미는 두 성분의 제약을 동시에 만족하는 메모리들이다:
+라 두고, 비교식은 다음과 같이 평가한다:
 \[
- \gamma_M(\rho,\kappa)=
- \left\{m\ \middle|\
- \begin{aligned}
-  &\forall x\in V.\ \remN{m(\addr(x))}\in\rho(x),\\
-  &\forall t\in T.\ t(m)\in\gamma_S(\kappa(t))
- \end{aligned}
- \right\}.
+ \val{E_1<E_2}^\sharp(a)=
+ \begin{cases}
+ \bot_V&\sigma(s_-)=\bot\ \land\ \sigma(s_+)=\bot,\\
+ \widehat1&\sigma(s_-)\ne\bot\ \land\ \sigma(s_+)=\bot,\\
+ \widehat0&\sigma(s_-)=\bot\ \land\ \sigma(s_+)\ne\bot,\\
+ (\{0,1\},([0,1],\top_C))&\text{그 밖의 경우}.
+ \end{cases}
 \]
-여기서 $x(m)=m(\addr(x))$이고
-$(x+y)(m)=m(\addr(x))+m(\addr(y))$이다.
-추적하지 않는 메모리 셀에는 제약을 두지 않는다.
-Interval과 congruence 각각은 나타내는 정수 집합의 포함관계로 순서를 정하고,
-전체 곱공간에는 점별 곱순서를 사용한다.
-Join은 나머지 집합의 합집합, interval의 convex hull,
-두 congruence를 모두 포함하는 최소 congruence를 성분별로 계산한다.
-Abstraction은 각 변수의 가능한 나머지를 모으고,
-각 template의 가능한 값들을 포함하는 최소 interval과 최소 congruence로 요약한다.
+예를 들어 $x<x+1$은 차이식이 $-1$로 정규화되므로 $\widehat1$로 평가한다.
+$(I_D,C_D)=([-1,0],\langle2,0\rangle)$이면 음수인 차이가 불가능하므로 $\widehat0$으로 평가한다.
 
-\paragraph{워터마크 부재 판정.}
-각 프로그램 지점의 요약 메모리에 대해 다음 충분조건을 검사한다:
-\begin{itemize}[leftmargin=*,itemsep=3pt]
- \item P1 부재:
- $\forall x\in V.\ 123\notin\rho(x)$.
- \item P2 부재: 모든 서로 다른 변수 쌍 $x,y$에 대해,
- $123\notin\gamma_S(\kappa(x+y))$이거나,
- $123\notin\rho(x)+^\sharp\rho(y)$이다.
- 여기서 $\kappa(x+y)$는 순서 $\prec$에 따라 정규화한 쌍의 항목을 뜻한다.
-\end{itemize}
-두 번째 항목의 나머지 검사는 $x+y=123$이면
-$\remN{x+y}=123$이라는 사실을 사용한다.
-$\kappa(x+y)=(I_{x+y},C_{x+y})$일 때 첫 번째 검사는
+\begin{proposition}[식 평가의 안전성]
+$m\in\gamma_M(a)$이고 $m\vdash E\Downarrow v$이면
+$v\in\gamma_V(\val E^\sharp(a))$이다.
+\end{proposition}
+\begin{proof}
+비교 연산자의 수와 식의 크기의 쌍에 대해 사전식으로 귀납한다.
+Affine 식에는 $v=c+\sum_x k_xm_x+\sum_i a_i v_i$를 사용한다.
+여기서 $v_i$는 원자 $u_i$의 실제 평가값이며, 각 원자의 요약과 수치 연산의 안전성을 적용한다.
+상수와 변수는 실제화의 정의로, 산술은 수치 연산의 안전성으로 성립한다.
+비교식에서 실제 피연산자 값의 차이 $d$는 $\gamma_S(I_D,C_D)$에 속한다.
+$d<0$이면 $d\in\gamma_S(s_-)$이고, $d\ge0$이면 $d\in\gamma_S(s_+)$이므로
+$\sigma$의 정의에 의해 실제 비교값을 제외하지 않는다.
+입력은 $\top_V$에 포함된다.
+간접 읽기에서 주소가 확정되면 실제 포인터도 그 주소이므로 해당 변수의 제약을
+적용할 수 있다. 확정되지 않은 경우에는 모든 정수를 허용한다.
+\end{proof}
+
+\paragraph{직접 대입 $\mathsf A^\sharp_{x,E}$.}
+이하 $X\subseteq\mathrm{M}$에 대한 실제 연산자는
+$\ps{\mathrm{M}}\to\ps{\mathrm{M}}$,
+요약 연산자는 $\Msharp\to\Msharp$ 타입이다.
 \[
- 123\notin\gamma_I(I_{x+y})
- \quad\lor\quad
- 123\notin\gamma_C(C_{x+y})
+ \mathsf A_{x,E}(X)=
+ \{m[\addr(x)\mapsto v]\mid m\in X,\ m\vdash E\Downarrow v\}.
 \]
-와 같다. 즉, 범위 또는 congruence 중 어느 하나가 $123$을 배제하면 충분하다.
-주어진 성질의 부재 조건이 모든 도달 가능한 지점에서 성립하면
-그 성질이 실행 중 발생하지 않음을 결론낼 수 있다.
-두 종류 모두를 배제하려면 P1과 P2를 각각 배제해야 한다.
-조건이 성립하지 않는 경우에는 명세에 따라 결론을 내리지 않는다.
-
-\paragraph{간접 메모리 접근.}
-단일 변수 template은 포인터 해석에도 사용할 수 있다.
-예를 들어 \texttt{i := \&x} 이후 다음 정보를 유지할 수 있다:
+$a=\bot_M$이면 결과는 $\bot_M$이다.
+그 밖에는 $v^\sharp=\val E^\sharp(a)$를 계산하고
+$\mathsf A^\sharp_{x,E}(a)=(\rho',\kappa')$를
 \[
- \gamma_S(\kappa(i))=\{\addr(x)\}.
+ \rho'(y)=
+ \begin{cases}
+ v^\sharp_R&y=x,\\
+ \rho(y)&y\ne x,
+ \end{cases}
+ \qquad
+ \kappa'(t)=
+ \begin{cases}
+ \kappa(t)&x\notin\FV(t),\\
+ (\val{t[x\leftarrow E]}^\sharp(a))_S&x\in\FV(t)
+ \end{cases}
 \]
-이 경우 \texttt{*i}를 $x$의 읽기로,
-\texttt{*i := E}를 $x$의 대입으로 처리할 수 있다.
-주소를 확정할 수 없는 간접 읽기는 알 수 없는 값으로,
-간접 쓰기는 수정될 수 있는 추적 셀의 정보를 잊는 방식으로 보수적으로 처리한다.
-특히 나머지만 같다는 이유로 두 주소를 같은 셀로 취급해서는 안 된다.
+로 정의한다. 아래첨자 $R,S$는 나머지 성분과 interval/congruence 성분을 뜻한다.
+$t[x\leftarrow E]$는 template에서 $x$를 식 $E$로 치환한 것이다.
+예를 들어 $y\gets x$에서는 $x+y$가 $x+x=2x$로,
+$x-y$가 $x-x=0$으로 평가된다.
 
-\paragraph{선택 이유와 한계.}
-$T$는 유한하지만 interval 성분에는
-$[0,0]\subsetneq[0,1]\subsetneq\cdots$ 같은 무한 상승 체인이 있다.
-따라서 이전 flat constant 제안과 달리 전체 공간은 유한 높이가 아니며,
-반복 계산의 종료를 위해 interval 성분에 widening 등을 도입해야 한다.
-이때 interval이 넓어져도 congruence 성분은 별도로 유지하여
-짝홀성과 같은 정보를 보존하는 방향으로 설계한다.
-최종 결과가 초기 상태를 포함하고 모든 전이에 대해 닫힌 invariant임을 확인하면
-Project~1의 transition-style 안전성 정리를 사용할 수 있다.
+\paragraph{간접 대입 $\mathsf W^\sharp_{x,E}$.}
+\[
+ \mathsf W_{x,E}(X)=
+ \{m[m_x\mapsto v]\mid m\in X,\ m\vdash E\Downarrow v\}.
+\]
+$*x\gets E$에서는 포인터 $x$의 정수값이 확정되는지에 따라
+\[
+ \mathsf W^\sharp_{x,E}(a)=
+ \begin{cases}
+ \bot_M&a=\bot_M\text{ 또는 }\sigma(\kappa(x))=\bot,\\
+ \mathsf A^\sharp_{y,E}(a)&\sigma(\kappa(x))=\addr(y),\ y\in V,\\
+ a&\sigma(\kappa(x))=p,\ p\notin\addr(V),\\
+ \top_M&\text{그 밖의 경우}
+ \end{cases}
+\]
+로 정의한다.
+% 추적하지 않는 주소에 쓰면 추적 변수와 template의 값은 바뀌지 않는다.
+% 주소를 알 수 없으면 모든 추적 제약을 잊어 임의 주소에 대한 쓰기를 포함한다.
 
-이 공간도 모든 비선형 관계나 경로별 disjunction을 보존하지는 않는다.
-예를 들어 합이 $\{122,125,126\}$ 중 하나이면
-interval과 congruence만으로는 빠진 값 $123$을 보존하지 못한다.
-또한 관계가 없는 두 임의의 입력 변수의 합은 실제로 모든 정수가 가능하므로,
-그 경우의 $\top$은 적절한 결과이다.
-나머지 집합은 변수마다 최대 $N$비트가 필요하다.
-더 작은 첫 구현이 필요하면 나머지 성분도
-$\bot$, 단일 나머지, $\top$으로 이루어진 flat domain으로 바꿀 수 있다.
-이 경우 서로 다른 두 나머지를 합류할 때의 정보 손실은 더 커진다.
-초기 메모리를 완전히 임의로 허용하면 시작점부터 워터마크가 가능할 수 있으므로,
-부재 판정의 유용성은 주어진 $M_0$에도 의존한다.
+\paragraph{조건 필터 $\mathsf B^\sharp_{E,b}$.}
+\begin{align*}
+ \mathsf B_{E,\mathrm F}(X)
+   &=\{m\in X\mid m\vdash E\Downarrow0\},\\
+ \mathsf B_{E,\mathrm T}(X)
+   &=\{m\in X\mid\exists v\in\mathbb Z\setminus\{0\}.\ m\vdash E\Downarrow v\}.
+\end{align*}
+$v^\sharp=\val E^\sharp(a)$라 할 때
+\[
+ \mathsf B^\sharp_{E,\mathrm F}(a)=
+ \begin{cases}
+ \bot_M&0\notin\gamma_V(v^\sharp),\\
+ a&\text{그 밖의 경우},
+ \end{cases}
+ \qquad
+ \mathsf B^\sharp_{E,\mathrm T}(a)=
+ \begin{cases}
+ \bot_M&\sigma(v^\sharp_S)\in\{\bot,0\},\\
+ a&\text{그 밖의 경우}.
+ \end{cases}
+\]
+이는 불가능한 분기를 제거하는 연산이다.
 
-\paragraph{AI 활용 및 확인 범위.}
-이 초안의 도메인 제안과 문서 작성에 AI를 사용하였다.
-Project~2 명세 및 기존 Project~1의 메모리 모델과 대조하여 작성하였다.
-현재 단계에서는 이 도메인의 요약 연산자나 Rocq 인스턴스를 구현하거나
-그 안전성을 기계 검증하지 않았다.
+\paragraph{Computed goto 필터 $\mathsf G^\sharp_{E,\ell}$.}
+프로그램의 유효한 label $\ell$에 대해
+\[
+ \mathsf G_{E,\ell}(X)=\{m\in X\mid m\vdash E\Downarrow\ell\}.
+\]
+요약 연산자는
+\[
+ \mathsf G^\sharp_{E,\ell}(a)=
+ \begin{cases}
+ \bot_M&\ell\notin\gamma_V(\val E^\sharp(a)),\\
+ a&\text{그 밖의 경우}
+ \end{cases}
+\]
+로 정의한다. Sequence의 제어 이동에는
+$\mathsf{Id}(X)=X$와 $\mathsf{Id}^\sharp(a)=a$를 사용한다.
 
+\begin{lemma}[요약 메모리 연산자의 단조성과 안전성]
+$f^\sharp\in\{\mathsf A^\sharp_{x,E},\mathsf W^\sharp_{x,E},
+\mathsf B^\sharp_{E,b},\mathsf G^\sharp_{E,\ell},\mathsf{Id}^\sharp\}$와
+그에 대응하는 실제 연산자 $f$에 대해
+\begin{gather*}
+ a\sqsubseteq_M a'\ \Longrightarrow\ f^\sharp(a)\sqsubseteq_M f^\sharp(a'),\\
+ f(\gamma_M(a))\subseteq\gamma_M(f^\sharp(a)).
+\end{gather*}
+\end{lemma}
+증명은 생략한다.
+
+% \paragraph{Project 1의 단조 연산자 조건.}
+% 실제 연산자 $f$의 best correct approximation은
+% \[
+%  f^{\mathrm{best}}=\alpha_M\circ f\circ\gamma_M
+% \]
+% 이다. Galois connection에서 안전성과 최적성
+% \[
+%  f(\gamma_M(a))\subseteq\gamma_M(f^{\mathrm{best}}(a)),\qquad
+%  f(\gamma_M(a))\subseteq\gamma_M(b)
+%  \ \Longrightarrow\ f^{\mathrm{best}}(a)\sqsubseteq_M b
+% \]
+% 을 얻는다. 또한 $f$는 메모리별 결과의 합집합으로 정의되므로 단조이고,
+% $\alpha_M$, $\gamma_M$도 단조이므로 $f^{\mathrm{best}}$는 단조이다.
+% 따라서 이 연산자들은 앞 절의 CPO, 합류, Galois connection과 함께
+% Project~1의 가정을 만족한다.
+
+% 위의 직접 계산식으로 주어진 $f^\sharp$는 이 최적 연산자의 안전한 근사이며
+% $f^{\mathrm{best}}(a)\sqsubseteq_M f^\sharp(a)$이다.
+% 이 계산식들로 분석할 때에는 다음 절의 전이 폐쇄성 조건으로 결과를 인증한다.
+% 인증의 안전성에는 $f^\sharp$의 국소 안전성이 충분하다.
+
+\section*{4. 요약 연산자의 정밀도}
+고정된 요약 의미공간에서도 안전한 요약 연산자가 항상 최적인 것은 아니다.
+실제 연산자 $f$의 최적 안전 근사(best correct approximation)는
+\[
+ f^{\mathrm{best}}(a)=\alpha_M(f(\gamma_M(a)))
+\]
+이며, 앞 절의 안전성에 의해
+\[
+ f^{\mathrm{best}}(a)\sqsubseteq_M f^\sharp(a)
+\]
+이다. 다음 예에서는 같은 요약 의미공간 안에서 더 정밀한 결과를 표현할 수 있다.
+입력에서 $(I_x,C_x)=\kappa(x)$로 쓰고, 명시하지 않은 성분은 $\top$으로 둔다.
+\begin{center}
+\begin{tabular}{p{.39\linewidth}p{.23\linewidth}p{.29\linewidth}}
+\toprule
+입력 제약과 연산 & 현재 결과 & 같은 공간의 더 정밀한 결과\\
+\midrule
+$x-y=0$이 저장된 상태에서 $z\gets x-y$
+ & $z$의 값에 제약 없음 & $z=0$\\[4pt]
+$I_x=[-5,5]$에서 $x<0$의 참 분기
+ & $I_x=[-5,5]$ & $I_x=[-5,-1]$\\[4pt]
+$p$가 $\addr(x)$ 또는 $\addr(y)$일 때 $*p\gets0$
+ & $\top_M$ & $x,y$ 각각에 대입한 결과를 합류하여 다른 변수의 제약 보존\\[4pt]
+$I_x=[0,10]$, $C_x=\langle2,1\rangle$에서 $y\gets x$
+ & $I_y=[0,10]$ & $I_y=[1,9]$\\[4pt]
+$I_x=[-1,1]$에서 $y\gets x*x$
+ & $I_y=[-1,1]$ & $I_y=[0,1]$\\
+\bottomrule
+\end{tabular}
+\end{center}
+이 차이는 기존 template의 미활용, 조건 필터의 범위 축소 부재,
+미확정 주소에서의 정보 손실, 성분 사이의 제약 전파 부족에서 발생한다.
 \end{document}

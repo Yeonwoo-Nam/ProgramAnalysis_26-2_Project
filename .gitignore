@@ -5,6 +5,9 @@
 *.fls
 *.gz
 *.out
+*.nav
+*.snm
+*.toc
 
 *.vo
 *.vos
@@ -12,6 +15,7 @@
 *.glob
 .*.aux
 .lia.cache
+.nia.cache
 .Makefile.coq.d
 Makefile.coq
 Makefile.coq.conf

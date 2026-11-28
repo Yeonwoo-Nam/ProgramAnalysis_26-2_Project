@@ -1,18 +1,14 @@
 # Generic program analyses for D
 
-Rocq formalization of Exercises 1 and 2 in [the solution](doc/project1/project1_solution.tex):
-transitional analysis and a definitional interpreter.
+Rocq formalization of Exercises 1 and 2 in the
+[Project 1 solution](doc/project1/project1_solution.tex): transitional analysis
+and a definitional interpreter. The [Project 2 solution](doc/project2/project2_solution.tex)
+instantiates the framework with a watermark domain and proves sound absence
+checks for the two watermark properties.
 Both analyses and their soundness proofs take an `AbstractDomain` record containing the
 abstract memory CPO, abstract union, Galois connection, whole-memory transfers, and their
 monotonicity and soundness proofs. The implementation uses the Rocq standard
 library.
-
-`repeat C E` has do-while semantics: enter `C`, then test `E` in the
-resulting memory; a nonzero result repeats the body. `label` gives a command's
-entry point, so `label (CRepeat l body e) = label body`. `node_label` gives
-the unique attached label; for a repeat, it identifies the test after the body.
-Lookup and computed goto use node labels. Both public interpreters start at
-command entry points and use auxiliary node interpreters for the tests.
 
 The lecture notes in [`doc/lecture slide/`](doc/lecture%20slide/) are from
 [Kwangkeun Yi's Program Analysis course](https://kwangkeunyi.snu.ac.kr/4541.664A/26/).
@@ -52,11 +48,45 @@ make clean
 | `src/Foundations/` | Predicate sets, CPOs, least fixed points, and the Kleene theorem. |
 | `src/Language/` | Syntax, concrete transitions, and the collecting interpreter. |
 | `src/Abstract/` | The shared domain record, both abstract analyses, and soundness. |
-| `src/Examples/` | One-element and nonlattice domain instances, proved semantic examples, and the assumptions audit. |
+| `src/Watermark/` | Residue sets, interval/congruence template constraints, the Project 2 domain and transfers, and watermark absence proofs. |
+| `src/Examples/` | Domain instances, proved semantic examples, an end-to-end watermark certificate, and the assumptions audit. |
 
-The construction needs no classical axioms, finite height, or widening. All
-audited results are closed under the global context, with no admitted proofs.
-Concrete watermark domains and convergence algorithms remain future work.
+Arithmetic and transfer definitions are executable. Classical choice is used
+to select descriptor abstractions of arbitrary predicate sets; arbitrary joins
+use those abstractions. The assumptions audit reports these dependencies
+explicitly. No proof is admitted, and no finite-height or widening assumption
+is required.
+
+Project 2 follows the write-up in five files:
+
+- `src/Watermark/AbstractMemory.v`: descriptor domains, concretization and
+  classical abstraction, templates, a single `WaterMemory` record storing
+  `Residues` and `Scalar`, and Galois connections
+  (Section 1). Definitions and properties are separate blocks.
+- `src/Watermark/Numeric.v`: residue, interval, congruence, scalar, and value
+  arithmetic and its properties
+  (Section 2). Definitions and properties are separate blocks.
+- `src/Watermark/Operators.v`: affine normalization, expression evaluation,
+  template substitution, assignment, stores, guards, and computed goto (Section 3).
+  Input and dereference occurrences are independent affine atoms; normalization
+  is also attempted within subexpressions. Comparisons normalize the operand
+  difference and test its negative and nonnegative parts for emptiness using
+  both intervals and congruences. This file contains definitions only.
+- `src/Watermark/OperatorProperty.v`: monotonicity and soundness proofs for
+  the executable operators.
+- `src/Watermark/Domain.v`: the `specification_domain` instance of the generic
+  `AbstractDomain` record and watermark absence theorems for the generic analysis.
+  Definitions and properties are separate blocks.
+
+The domain uses the practical operators from the write-up. It uses the generic
+transition and interpreter frameworks without a separate watermark analyzer.
+`src/Examples/ExecutableExamples.v` checks the executable arithmetic and
+operators; `src/Examples/TexAlignment.v` checks the interval table, address
+classification, and the five precision limitations in Section 4.
+`src/Examples/WatermarkExamples.v` includes the generic invariant certificate.
+
+`make audit` checks all five modules and the examples with `Print Assumptions`
+and `coqchk`.
 
 ## Definition and theorem locations
 

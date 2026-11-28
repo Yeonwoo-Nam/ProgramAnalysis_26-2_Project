@@ -1,9 +1,14 @@
-(* Re-run independently with [make audit]; every result should be closed. *)
+(* Re-run with [make audit]. Abstraction and arbitrary joins use classical choice;
+   executable arithmetic and operator results should remain closed. *)
 From DAnalyzer.Abstract Require Import TransitionSound.
 From DAnalyzer.Abstract Require Import InterpreterSound.
 From DAnalyzer.Examples Require Import Examples.
 From DAnalyzer.Examples Require Import InterpreterExamples.
 From DAnalyzer.Examples Require Import NonLatticeDomain.
+From DAnalyzer.Examples Require Import WatermarkExamples.
+From DAnalyzer.Watermark Require Import Domain.
+From DAnalyzer.Examples Require Import ExecutableExamples.
+From DAnalyzer.Examples Require Import TexAlignment.
 
 Print Assumptions iterate_chain.
 Print Assumptions kleene_lfp.
@@ -82,3 +87,113 @@ Print Assumptions repeat_guard_uses_body_memory.
 Print Assumptions nested_repeat_entry_and_continuations.
 Print Assumptions branches_enter_repeat_bodies.
 Print Assumptions interpreter_body_changes_guard.
+
+(* Project 2: watermark domain, practical transfers, and certificates. *)
+Print Assumptions interval_alpha_exists.
+Print Assumptions congruence_alpha_exists.
+Print Assumptions interval_galois.
+Print Assumptions congruence_galois.
+Print Assumptions residues_galois.
+Print Assumptions scalar_galois.
+Print Assumptions water_cpo.
+Print Assumptions water_galois.
+Print Assumptions water_join_mono.
+Print Assumptions water_gamma_mono.
+Print Assumptions water_le_trans.
+Print Assumptions specification_domain.
+Print Assumptions copy_sum_even.
+Print Assumptions excludes_P1_sound.
+Print Assumptions excludes_P2_sound.
+Print Assumptions checked_invariant_absence.
+Print Assumptions limit_absence.
+Print Assumptions join_122_124_excludes_123.
+Print Assumptions even_scale_excludes_123.
+Print Assumptions aliased_store_updates_target.
+Print Assumptions two_reads_can_be_odd.
+Print Assumptions zero_program_has_no_watermark.
+Print Assumptions comparison_guard_keeps_summary.
+Print Assumptions empty_pointer_store_is_bottom.
+Print Assumptions unknown_pointer_store_forgets.
+Print Assumptions exact_untracked_store_keeps_summary.
+
+(* Executable arithmetic and practical operators. *)
+Print Assumptions imul_sound.
+Print Assumptions cmul_sound.
+Print Assumptions cjoin_sound.
+Print Assumptions rleb_sound.
+Print Assumptions linearize_sound.
+Print Assumptions imeet_spec.
+Print Assumptions compare_zero_sound.
+Print Assumptions compare_zero_mono.
+Print Assumptions eval_expr_lt.
+Print Assumptions eval_opaque_terms_sound.
+Print Assumptions eval_opaque_terms_mono.
+Print Assumptions eval_expr_sound.
+Print Assumptions assign_op_sound.
+Print Assumptions store_op_sound.
+Print Assumptions assume_op_sound.
+Print Assumptions target_op_sound.
+Print Assumptions computed_join_retains_even.
+Print Assumptions computed_copy_even.
+Print Assumptions computed_copy_difference.
+Print Assumptions computed_even_pair.
+Print Assumptions computed_alias_store.
+Print Assumptions computed_alias_deref.
+Print Assumptions computed_false_guard.
+Print Assumptions computed_impossible_target.
+Print Assumptions affine_cancellation_around_input.
+Print Assumptions independent_input_occurrences.
+Print Assumptions affine_cancellation_around_deref.
+Print Assumptions affine_subterm_in_nonlinear_expression.
+Print Assumptions comparison_affine_difference.
+Print Assumptions comparison_interval_bounds.
+Print Assumptions comparison_congruence_boundary.
+Print Assumptions comparison_empty_or_unknown.
+Print Assumptions comparison_recursive_fallback.
+Print Assumptions comparison_impossible_branches.
+
+(* Synchronization with the current mathematical write-up. *)
+Print Assumptions cnorm_spec.
+Print Assumptions radd_exact.
+Print Assumptions rmul_exact.
+Print Assumptions scalar_case_correct.
+Print Assumptions scalar_case_mono.
+Print Assumptions all_templates_complete.
+Print Assumptions all_templates_sound.
+Print Assumptions imul_mono.
+Print Assumptions cmul_mono.
+Print Assumptions eval_expr_mono.
+Print Assumptions assign_op_mono.
+Print Assumptions store_op_mono.
+Print Assumptions assume_op_mono.
+Print Assumptions target_op_mono.
+Print Assumptions store_empty.
+Print Assumptions store_unknown.
+Print Assumptions store_untracked.
+Print Assumptions store_tracked.
+Print Assumptions interval_sign_table.
+Print Assumptions interval_zero_times_unbounded.
+Print Assumptions interval_nonpositive_unbounded.
+Print Assumptions interval_negative_unbounded.
+Print Assumptions interval_empty_product.
+Print Assumptions congruence_normalization.
+Print Assumptions residues_zero_product.
+Print Assumptions residues_empty_operations.
+Print Assumptions residues_composite_modulus.
+Print Assumptions scalar_intersection_singleton.
+Print Assumptions scalar_intersection_empty.
+Print Assumptions scalar_intersection_unknown.
+Print Assumptions empty_pointer_load.
+Print Assumptions empty_pointer_store.
+Print Assumptions contradictory_true_guard.
+Print Assumptions clipped_pointer_store.
+Print Assumptions canonical_template_count.
+Print Assumptions canonical_sum_orientation.
+Print Assumptions stored_relation_not_read.
+Print Assumptions comparison_guard_does_not_refine.
+Print Assumptions unresolved_store_forgets.
+Print Assumptions independent_product_components.
+Print Assumptions repeated_nonlinear_operand.
+Print Assumptions nested_affine_cancellation.
+Print Assumptions bottom_representation_assignment.
+Print Assumptions empty_tracking_is_not_unreachable.

@@ -1,0 +1,549 @@
+% Source: project2_solution.tex
+% Build: latexmk -cd -pdf project2_slide.tex
+% The outline lists slide 5 twice; both topics are retained (17 frames total).
+\documentclass[aspectratio=169,11pt]{beamer}
+\usepackage[utf8]{inputenc}
+\usepackage{kotex}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb,mathtools,stmaryrd}
+\usepackage{booktabs,array}
+
+\definecolor{Navy}{HTML}{19354A}
+\definecolor{Teal}{HTML}{087F8C}
+\definecolor{Pale}{HTML}{EFF6F7}
+\setbeamercolor{normal text}{fg=Navy,bg=white}
+\setbeamercolor{structure}{fg=Teal}
+\setbeamercolor{frametitle}{fg=white,bg=Navy}
+\setbeamercolor{title}{fg=Navy}
+\setbeamercolor{block title}{fg=white,bg=Teal}
+\setbeamercolor{block body}{fg=Navy,bg=Pale}
+\setbeamercolor{footline}{fg=Navy,bg=white}
+\setbeamerfont{title}{size=\LARGE,series=\bfseries}
+\setbeamerfont{frametitle}{size=\large,series=\bfseries}
+\setbeamerfont{block title}{size=\normalsize,series=\bfseries}
+\setbeamersize{text margin left=8mm,text margin right=8mm}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{itemize item}{\small\raisebox{.15ex}{\(\bullet\)}}
+\setbeamertemplate{footline}{%
+  \leavevmode\hbox{%
+    \begin{beamercolorbox}[wd=.88\paperwidth,ht=2.8ex,dp=1.3ex,leftskip=8mm]{footline}%
+      \scriptsize Project 2\quad\textcolor{Teal}{\insertsectionhead}
+    \end{beamercolorbox}%
+    \begin{beamercolorbox}[wd=.12\paperwidth,ht=2.8ex,dp=1.3ex,rightskip=8mm plus1fil]{footline}%
+      \hfill\scriptsize\insertframenumber/\inserttotalframenumber
+    \end{beamercolorbox}}}
+
+\newcommand{\ps}[1]{\mathcal P(#1)}
+\newcommand{\addr}{\operatorname{addr}}
+\newcommand{\FV}{\operatorname{FV}}
+\newcommand{\Msharp}{M^\sharp}
+\newcommand{\Rsharp}{R^\sharp}
+\newcommand{\Isharp}{I^\sharp}
+\newcommand{\Csharp}{C^\sharp}
+\newcommand{\Ssharp}{S^\sharp}
+\newcommand{\Vsharp}{\mathcal V^\sharp}
+\newcommand{\remN}[1]{\overline{#1}}
+\newcommand{\val}[1]{\llbracket #1\rrbracket}
+\newcommand{\readInt}{\mathsf{readInt}}
+\newcommand{\compact}{%
+  \setlength{\abovedisplayskip}{4pt}%
+  \setlength{\belowdisplayskip}{4pt}%
+  \setlength{\abovedisplayshortskip}{2pt}%
+  \setlength{\belowdisplayshortskip}{2pt}%
+  \setlength{\jot}{3pt}}
+
+\title{프로그램분석 26F Project 2}
+\subtitle{워터첵 분석기를 위한 요약 의미공간과 요약 연산자}
+\author{남연우(Yeonwoo Nam)}
+\institute{2024-21504}
+\date{}
+
+\begin{document}
+
+% 1. Title.
+\begin{frame}
+  \titlepage
+\end{frame}
+
+\section{요약 의미공간과 수치 연산}
+
+% 2. Basic notation and assumptions.
+\begin{frame}{기본 표기와 가정}
+\compact
+\begin{itemize}
+  \item Project~1의 \textbf{transition style}을 사용한다.
+  \item $V$는 strict total order $\prec$를 갖는 프로그램 변수의 유한집합이다.
+  \item $\addr:V\hookrightarrow\mathbb Z$는 변수의 주소를 정하는 단사함수이다.
+\end{itemize}
+\[
+  \mathrm M=\mathbb Z\to\mathbb Z,
+  \qquad m_x=m(\addr(x)),
+  \qquad X\in\ps{\mathrm M}.
+\]
+\[
+  N=260401,\qquad \mathbb Z_N=\{0,\ldots,N-1\},
+  \qquad \remN z=z\bmod N.
+\]
+\begin{block}{분석 목표}
+  모든 도달 상태에서 의미식별 성질을 검사한다.
+  분석결과 해당 성질을 가진 경우가 없으면 그 성질이 없음을 보장하며,
+  해당 성질을 가진 경우가 있으면 아무런 결론을 내릴 수 없다.
+\end{block}
+\end{frame}
+
+% 3. P1 and R^sharp.
+\begin{frame}{P1과 나머지 공간 $\Rsharp$}
+\small\compact
+\begin{block}{P1: 어떤 변수의 값을 $N$으로 나눈 나머지가 123이다}
+\[
+  \mathrm{P1}(m)\iff\exists x\in V.\ \remN{m_x}=123.
+\]
+\end{block}
+\[
+  \Rsharp=\ps{\mathbb Z_N},\qquad
+  R\sqsubseteq_R S\iff R\subseteq S.
+\]
+\[
+  \bot_R=\emptyset,\qquad \top_R=\mathbb Z_N.
+\]
+\begin{align*}
+  \alpha_R(X)&=\{\remN z\mid z\in X\},\qquad X\subseteq\mathbb Z,\\
+  \gamma_R(R)&=\{z\in\mathbb Z\mid\remN z\in R\}.
+\end{align*}
+\begin{block}{요약 메모리에서 P1의 부재 확인}
+  $\rho(x)$가 $m_x$의 가능한 모든 나머지를 포함할 때,
+  $\forall x\in V.\ 123\notin\rho(x)$이면 P1이 성립하지 않는다.
+\end{block}
+\end{frame}
+
+% 4. Arithmetic in R^sharp.
+\begin{frame}{$\Rsharp$의 나머지 연산}
+\compact
+$R,S\subseteq\mathbb Z_N$에 대해 가능한 모든 나머지를 계산한다:
+\begin{align*}
+  R+^\sharp S&=\{\remN{r+s}\mid r\in R,\ s\in S\},\\[2pt]
+  -^\sharp R&=\{\remN{-r}\mid r\in R\},\\[2pt]
+  R\times^\sharp S&=\{\remN{rs}\mid r\in R,\ s\in S\},\\[2pt]
+  R\sqcup_R S&=R\cup S.
+\end{align*}
+\[
+  k\cdot^\sharp R=\{\remN{kr}\mid r\in R\},\qquad k\in\mathbb Z.
+\]
+\begin{itemize}
+  \item 산술 연산에서 $\bot_R=\emptyset$ 입력은 $\bot_R$로 전파한다.
+  \item 각 결과는 유한집합이며, 주어진 나머지 집합에 대해 정확하다.
+\end{itemize}
+\[
+  \{N-1\}+^\sharp\{124\}=\{123\},\qquad
+  -^\sharp\{1\}=\{N-1\}.
+\]
+\end{frame}
+
+% 5. P2 and I^sharp.
+\begin{frame}{P2와 interval 공간 $\Isharp$}
+\small\compact
+\begin{block}{P2: 서로 다른 두 변수에 저장된 정수의 합이 123이다}
+\[
+  \mathrm{P2}(m)\iff\exists x,y\in V.\ x\ne y\ \land\ m_x+m_y=123.
+\]
+\end{block}
+\[
+  \Isharp=\{\bot_I\}\uplus
+  \{[\ell,u]\mid\ell\in\mathbb Z\cup\{-\infty\},\ 
+    u\in\mathbb Z\cup\{+\infty\},\ \ell\le u\}.
+\]
+\begin{align*}
+  \alpha_I(X)&=
+    \begin{cases}\bot_I&X=\emptyset,\\[1pt]
+      [\inf X,\sup X]&X\ne\emptyset,
+    \end{cases}\\
+  \gamma_I(\bot_I)&=\emptyset,\qquad
+  \gamma_I([\ell,u])=\{z\in\mathbb Z\mid\ell\le z\le u\}.
+\end{align*}
+\[
+  I\sqsubseteq_I J\iff\gamma_I(I)\subseteq\gamma_I(J),
+  \qquad \top_I=[-\infty,+\infty].
+\]
+개별 변수뿐 아니라 두 변수의 합 $x+y$도 추적한다.
+모든 변수 쌍의 합에 대한 interval이 $123$을 포함하지 않으면 P2가 성립하지 않는다.
+\end{frame}
+
+% 5 (second occurrence in the outline). Arithmetic in I^sharp.
+\begin{frame}{$\Isharp$의 interval 연산}
+\small\compact
+$I=[\ell,u]$, $J=[\ell',u']$에 대해 다음과 같이 정의한다:
+\begin{gather*}
+  I+^\sharp J=[\ell+\ell',u+u'],\qquad -^\sharp I=[-u,-\ell],\\
+  I\sqcup_I J=[\min(\ell,\ell'),\max(u,u')].
+\end{gather*}
+\medskip
+\textbf{곱셈:} 조건은 위에서 아래로, 왼쪽에서 오른쪽으로 순서대로 적용한다.
+\[
+\renewcommand{\arraystretch}{1.5}
+\begin{array}{c|ccc}
+ I\backslash J&\ell'\ge0&u'\le0&\text{그 밖의 경우}\\\hline
+ \ell\ge0&[\ell\ell',uu']&[u\ell',\ell u']&[u\ell',uu']\\
+ u\le0&[\ell u',u\ell']&[uu',\ell\ell']&[\ell u',\ell\ell']\\
+ \text{그 밖의 경우}&[\ell u',uu']&[u\ell',\ell\ell']
+   &[\min(\ell u',u\ell'),\max(\ell\ell',uu')]
+\end{array}
+\]
+\begin{itemize}
+  \item 끝점의 곱은 무한대의 부호를 따르되 $0(\pm\infty)=0$으로 둔다.
+  \item 산술 연산에서 $\bot_I$를 전파하며, $k\cdot^\sharp I=[k,k]\times^\sharp I$이다.
+\end{itemize}
+\[
+ I\times^\sharp J
+ =\alpha_I\bigl(\{xy\mid x\in\gamma_I(I),\ y\in\gamma_I(J)\}\bigr).
+\]
+\end{frame}
+
+% 6. P2 and C^sharp.
+\begin{frame}{P2와 congruence 공간 $\Csharp$}
+\small\compact
+\[
+ \Csharp=\{\bot_C\}\uplus\{\langle0,r\rangle\mid r\in\mathbb Z\}
+ \uplus\{\langle d,r\rangle\mid d\in\mathbb Z_{>0},\ r\in\mathbb Z,\ 0\le r<d\}.
+\]
+\[
+ \gamma_C(\bot_C)=\emptyset,\qquad
+ \gamma_C(\langle d,r\rangle)=\{dq+r\mid q\in\mathbb Z\}.
+\]
+따라서 $\langle0,r\rangle$는 한원소집합 $\{r\}$을 나타낸다.
+$|X|\ge2$일 때 $d_X=\gcd\{|u-v|\mid u,v\in X\}$로 둔다.
+\[
+ \alpha_C(X)=
+ \begin{cases}
+   \bot_C&X=\emptyset,\\
+   \langle0,c\rangle&X=\{c\},\\
+   \langle d_X,c\bmod d_X\rangle&|X|\ge2,\ c\in X.
+ \end{cases}
+\]
+\[
+ C\sqsubseteq_C D\iff\gamma_C(C)\subseteq\gamma_C(D),
+ \qquad\top_C=\langle1,0\rangle.
+\]
+\begin{block}{Interval로 구별할 수 없는 경우의 검출}
+  두 변수의 합이 $\langle2,0\rangle$에 속하면 짝수이므로 $123$일 수 없다.
+  모든 변수 쌍에 대해 $123$이 제외되면 P2가 성립하지 않는다.
+\end{block}
+\end{frame}
+
+% 7. Arithmetic in C^sharp.
+\begin{frame}{$\Csharp$의 congruence 연산}
+\compact
+$C=\langle d,r\rangle$, $D=\langle e,s\rangle$에 대해 다음과 같이 정의한다:
+\begin{align*}
+  -^\sharp C&=\langle d,-r\rangle,\\[2pt]
+  k\cdot^\sharp C&=\langle|kd|,kr\rangle,\\[2pt]
+  C+^\sharp D&=\langle\gcd(d,e),r+s\rangle,\\[2pt]
+  C\times^\sharp D&=\langle\gcd(de,ds,er),rs\rangle,\\[2pt]
+  C\sqcup_C D&=\langle\gcd(d,e,r-s),r\rangle.
+\end{align*}
+\begin{itemize}
+  \item Gcd는 인수의 부호와 무관하게 음이 아닌 값이며, $\gcd(0,0)=0$이다.
+  \item $d>0$이면 결과 $\langle d,r\rangle$를 $\langle d,r\bmod d\rangle$로 정규화한다.
+  \item 산술 연산에서 $\bot_C$를 전파하며, $\bot_C\sqcup_C C=C$이다.
+\end{itemize}
+\[
+  \langle0,3\rangle\sqcup_C\langle0,7\rangle=\langle4,3\rangle.
+\]
+\end{frame}
+
+% 8. Final abstract memory domain.
+\begin{frame}{요약 메모리 공간 $\Msharp$}
+\small\compact
+\[
+ \begin{aligned}
+ \Ssharp=&\Isharp\times\Csharp\\
+ T={}&\{x\mid x\in V\}
+   \cup\{x+y\mid x\prec y\}\cup\{x-y\mid x\prec y\},\\
+ \Msharp={}&(V\to\Rsharp)\times(T\to\Ssharp),\qquad a=(\rho,\kappa)\in\Msharp.
+ \end{aligned}
+\]
+여기서 $t(m)$은 template의 평가값이고, $\FV(t)$는 자유변수의 집합이다.
+\begin{align*}
+ \alpha_M(X)
+  &=\bigl(x\mapsto\{\remN{m_x}\mid m\in X\},\ 
+          t\mapsto\alpha_S(\{t(m)\mid m\in X\})\bigr),\\
+ \gamma_M(\rho,\kappa)
+  &=\bigl\{m\in\mathrm M\ \bigm|\
+     (\forall x\in V.\ \remN{m_x}\in\rho(x))\land
+     (\forall t\in T.\ t(m)\in\gamma_S(\kappa(t)))\bigr\}.
+\end{align*}
+순서, 합류, $\bot_M$, $\top_M$은 각 성분과 함수의 각 점에서 정의한다.
+\begin{block}{Galois connection}
+\[
+  \alpha_M(X)\sqsubseteq_M a\quad\Longleftrightarrow\quad
+  X\subseteq\gamma_M(a).
+\]
+\end{block}
+\end{frame}
+
+\section{요약 연산자}
+
+% 9. Expression evaluation: normalization.
+\begin{frame}{식의 요약 평가 1: affine 정규화}
+\small\compact
+\setlength{\abovedisplayskip}{2pt}
+\setlength{\belowdisplayskip}{2pt}
+\begin{gather*}
+ \Vsharp=\Rsharp\times\Ssharp,\qquad
+ \gamma_V(R,(I,C))=\{z\in\mathbb Z\mid\remN z\in R,\ z\in\gamma_S(I,C)\},\\
+ \widehat c=(\{\remN c\},([c,c],\langle0,c\rangle)),\qquad
+ \nu_a(x)=(\rho(x),\kappa(x)).
+\end{gather*}
+\begin{block}{정규화 후 평가}
+입력·간접 읽기의 각 출현에 원자 $u_i$를 두고 같은 변수의 계수를 모은다.
+$\eta_a(u_i)$는 다음 슬라이드의 규칙으로 구한 원자의 요약이다.
+\begin{align*}
+  E&=c+\sum_{x\in V}k_xx+\sum_i a_i u_i,\\
+  \val E^\sharp(a)&=\widehat c+^\sharp
+    \sum_{\substack{x\in V\\k_x\ne0}}^\sharp
+        k_x\cdot^\sharp\nu_a(x)
+    +^\sharp\sum_{\substack{i\\a_i\ne0}}^\sharp a_i\cdot^\sharp\eta_a(u_i).
+\end{align*}
+\end{block}
+\footnotesize
+빈 합은 $\widehat0$이다. $x$의 congruence 성분이 $\langle2,1\rangle$일 때,
+\[
+  x+x\rightsquigarrow2x:\quad\langle4,2\rangle\sqsubset_C\langle2,0\rangle,
+  \qquad x-x\rightsquigarrow0:\quad\langle0,0\rangle\sqsubset_C\langle2,0\rangle.
+\]
+\end{frame}
+
+% 10. Expression evaluation: remaining rules.
+\begin{frame}{식의 요약 평가 2: 그 밖의 계산}
+\small\compact
+전체 식을 정규화할 수 없으면 구조에 따라 평가하되, 각 부분식에서도 정규화를 시도한다.
+$v_i^\sharp=\val{E_i}^\sharp(a)$로 쓴다.
+\medskip
+\begin{columns}[T,onlytextwidth]
+\begin{column}{.48\textwidth}
+\textbf{상수, 산술 연산, 입력}
+\begin{align*}
+ \val c^\sharp(a)&=\widehat c,\\
+ \val{\&x}^\sharp(a)&=\widehat{\addr(x)},\\
+ \val x^\sharp(a)&=\nu_a(x),\\
+ \val{E_1+E_2}^\sharp(a)&=v_1^\sharp+^\sharp v_2^\sharp,\\
+ \val{E_1E_2}^\sharp(a)&=v_1^\sharp\times^\sharp v_2^\sharp,\\
+ \val{-E_1}^\sharp(a)&=-^\sharp v_1^\sharp,\\
+ \val{E_1<E_2}^\sharp(a)&=(\{0,1\},([0,1],\top_C)),\\
+ \val{\readInt}^\sharp(a)&=\top_V.
+\end{align*}
+\end{column}
+\begin{column}{.49\textwidth}
+\textbf{주소 확정과 간접 읽기}
+\[
+ \sigma(I,C)=
+ \begin{cases}
+  \bot&\gamma_S(I,C)=\emptyset,\\
+  p&\gamma_S(I,C)=\{p\},\\
+  \top&\text{그 밖의 경우}.
+ \end{cases}
+\]
+$s=\sigma(\kappa(x))$라 할 때,
+\[
+ \val{*x}^\sharp(a)=
+ \begin{cases}
+  \bot_V&s=\bot,\\
+  \nu_a(y)&s=\addr(y),\ y\in V,\\
+  \top_V&\text{그 밖의 경우}.
+ \end{cases}
+\]
+\[
+ \begin{aligned}
+  \bot_V&=(\bot_R,(\bot_I,\bot_C)),\\
+  \top_V&=(\top_R,(\top_I,\top_C)).
+ \end{aligned}
+\]
+\end{column}
+\end{columns}
+\medskip
+서로 다른 입력 출현에는 별도의 원자를 사용하므로
+$\readInt-\readInt$를 $0$으로 소거하지 않는다.
+\end{frame}
+
+% 11. Expression evaluation: soundness lemma statement.
+\begin{frame}{식의 요약 평가 3: 안전성 명제}
+\compact
+\begin{block}{식 평가의 안전성}
+모든 요약 메모리 $a$, 실제 메모리 $m$, 식 $E$, 정수 $v$에 대해
+\[
+  m\in\gamma_M(a)\ \land\ m\vdash E\Downarrow v
+  \quad\Longrightarrow\quad
+  v\in\gamma_V(\val E^\sharp(a)).
+\]
+\end{block}
+여기서 $m\vdash E\Downarrow v$는 입력의 비결정적 평가를 허용한다.
+\medskip
+\begin{block}{요약 메모리 연산자의 단조성과 안전성}
+이후 정의하는 실제 연산자 $f:\ps{\mathrm M}\to\ps{\mathrm M}$와
+그에 대응하는 요약 연산자 $f^\sharp:\Msharp\to\Msharp$에 대해
+\begin{gather*}
+  f(\gamma_M(a))\subseteq\gamma_M(f^\sharp(a)),\\
+  a\sqsubseteq_M a'\quad\Longrightarrow\quad
+  f^\sharp(a)\sqsubseteq_M f^\sharp(a').
+\end{gather*}
+\end{block}
+직접 대입, 간접 대입, 조건 필터, computed goto 필터, 항등 연산자가 이에 해당한다.
+\end{frame}
+
+% 12. Assignment operator.
+\begin{frame}{직접 대입: $x\gets E$}
+\small\compact
+\textbf{실제 연산자}
+\[
+ \mathsf A_{x,E}(X)=
+ \{m[\addr(x)\mapsto v]\mid m\in X,\ m\vdash E\Downarrow v\}.
+\]
+\textbf{요약 연산자}
+$a=(\rho,\kappa)\ne\bot_M$이면 $v^\sharp=\val E^\sharp(a)$를 계산하고,
+$\mathsf A^\sharp_{x,E}(a)=(\rho',\kappa')$를 다음과 같이 정의한다:
+\[
+ \rho'(y)=
+ \begin{cases}
+   v_R^\sharp&y=x,\\
+   \rho(y)&y\ne x,
+ \end{cases}
+ \qquad
+ \kappa'(t)=
+ \begin{cases}
+   \kappa(t)&x\notin\FV(t),\\
+   (\val{t[x\leftarrow E]}^\sharp(a))_S&x\in\FV(t).
+ \end{cases}
+\]
+\[
+ \mathsf A^\sharp_{x,E}(\bot_M)=\bot_M.
+\]
+아래첨자 $R,S$는 나머지 성분과 interval/congruence 성분을 뜻한다.
+치환한 template은 \emph{대입 전} 요약 메모리에서 평가한다.
+\begin{block}{예: $x\prec y$일 때 $y\gets x$}
+\[
+  (x+y)[y\leftarrow x]=x+x\rightsquigarrow2x,\qquad
+  (x-y)[y\leftarrow x]=x-x\rightsquigarrow0.
+\]
+\end{block}
+\end{frame}
+
+% 13. Store operator.
+\begin{frame}{간접 대입: $*x\gets E$}
+\compact
+\textbf{실제 연산자}
+\[
+ \mathsf W_{x,E}(X)=
+ \{m[m_x\mapsto v]\mid m\in X,\ m\vdash E\Downarrow v\}.
+\]
+\medskip
+\textbf{요약 연산자}
+\[
+ \mathsf W^\sharp_{x,E}(a)=
+ \begin{cases}
+  \bot_M&a=\bot_M\text{ 또는 }\sigma(\kappa(x))=\bot,\\[3pt]
+  \mathsf A^\sharp_{y,E}(a)&\sigma(\kappa(x))=\addr(y),\ y\in V,\\[3pt]
+  a&\sigma(\kappa(x))=p,\ p\notin\addr(V),\\[3pt]
+  \top_M&\text{그 밖의 경우}.
+ \end{cases}
+\]
+\medskip
+\begin{itemize}
+  \item 추적하는 변수의 주소로 확정되면 직접 대입으로 처리한다.
+  \item 추적하지 않는 주소로 확정되면 기존의 추적 제약을 보존한다.
+  \item 주소를 알 수 없으면 모든 추적 제약을 잊는다.
+\end{itemize}
+\end{frame}
+
+% 14. Branch filter operator.
+\begin{frame}{조건 필터: 거짓 분기와 참 분기}
+\small\compact
+\textbf{실제 연산자} ($0$은 거짓이고, $0$이 아닌 정수는 참이다)
+\begin{align*}
+ \mathsf B_{E,\mathrm F}(X)
+  &=\{m\in X\mid m\vdash E\Downarrow0\},\\
+ \mathsf B_{E,\mathrm T}(X)
+  &=\{m\in X\mid\exists v\ne0.\ m\vdash E\Downarrow v\}.
+\end{align*}
+\medskip
+\textbf{요약 연산자}: $v^\sharp=\val E^\sharp(a)$라 할 때
+\begin{align*}
+ \mathsf B^\sharp_{E,\mathrm F}(a)&=
+ \begin{cases}
+  \bot_M&0\notin\gamma_V(v^\sharp),\\
+  a&\text{그 밖의 경우},
+ \end{cases}\\[3pt]
+ \mathsf B^\sharp_{E,\mathrm T}(a)&=
+ \begin{cases}
+  \bot_M&\sigma(v^\sharp_S)\in\{\bot,0\},\\
+  a&\text{그 밖의 경우}.
+ \end{cases}
+\end{align*}
+\begin{block}{필터의 역할}
+  불가능한 분기를 제거하고, 그 밖의 경우에는 입력 요약 메모리를 유지한다.
+\end{block}
+\end{frame}
+
+% 15. Computed-goto filter operator.
+\begin{frame}{Computed goto 필터: 목적지 label $\ell$}
+\compact
+프로그램의 유효한 label $\ell$에 대해 정의한다.
+\medskip
+
+\textbf{실제 연산자}
+\[
+ \mathsf G_{E,\ell}(X)=\{m\in X\mid m\vdash E\Downarrow\ell\}.
+\]
+\medskip
+\textbf{요약 연산자}
+\[
+ \mathsf G^\sharp_{E,\ell}(a)=
+ \begin{cases}
+   \bot_M&\ell\notin\gamma_V(\val E^\sharp(a)),\\[2pt]
+   a&\text{그 밖의 경우}.
+ \end{cases}
+\]
+\begin{block}{제어 이동}
+  식의 요약 평가값이 목적지 label을 포함하지 않으면 해당 전이를 제거한다.
+  Sequence의 제어 이동에는 항등 연산자를 사용한다:
+  \[
+    \mathsf{Id}(X)=X,\qquad\mathsf{Id}^\sharp(a)=a.
+  \]
+\end{block}
+\end{frame}
+
+% 16. Section 4 of project2_solution.tex.
+\begin{frame}{요약 연산자의 정밀도}
+\small\compact
+같은 요약 의미공간에서 실제 연산자 $f$의 최적 안전 근사는
+\[
+  f^{\mathrm{best}}(a)=\alpha_M(f(\gamma_M(a)))
+  \quad\sqsubseteq_M\quad f^\sharp(a).
+\]
+\medskip
+\footnotesize
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{@{}p{.39\textwidth}p{.22\textwidth}p{.33\textwidth}@{}}
+\toprule
+\textbf{입력 제약과 연산}&\textbf{현재 결과}&\textbf{더 정밀한 결과}\\
+\midrule
+$x-y=0$이 저장된 상태; $z\gets x-y$
+  & $z$의 값에 제약 없음 & $z=0$\\
+$I_x=[-5,5]$; $x<0$의 참 분기
+  & $I_x=[-5,5]$ & $I_x=[-5,-1]$\\
+$p\in\{\addr(x),\addr(y)\}$; $*p\gets0$
+  & $\top_M$ & $\mathsf A^\sharp_{x,0}(a)\sqcup_M\mathsf A^\sharp_{y,0}(a)$\\
+$I_x=[0,10]$, $C_x=\langle2,1\rangle$; $y\gets x$
+  & $I_y=[0,10]$ & $I_y=[1,9]$\\
+$I_x=[-1,1]$; $y\gets x*x$
+  & $I_y=[-1,1]$ & $I_y=[0,1]$\\
+\bottomrule
+\end{tabular}
+\medskip
+
+여기서 $(I_x,C_x)=\kappa(x)$이며, 명시하지 않은 성분은 $\top$으로 둔다.
+\medskip
+
+\textbf{정밀도 손실의 원인:} 기존 template의 미활용, 조건 필터의 범위 축소 부재,
+미확정 주소에서의 정보 손실, 성분 사이의 제약 전파 부족, 같은 피연산자의 반복.
+\end{frame}
+
+\end{document}
