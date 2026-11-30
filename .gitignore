@@ -22,3 +22,7 @@ Makefile.coq.conf
 _CoqProject.tmp
 
 _CoqProject
+
+# OCaml local switches and Dune build artifacts
+_opam/
+_build/

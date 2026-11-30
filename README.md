@@ -41,6 +41,46 @@ make audit    # Print Assumptions and independent kernel checking
 make clean
 ```
 
+## Watercheck (Project 3)
+
+The OCaml skeleton lives in `watercheck/`. It requires OCaml **5.3.0**,
+Dune **3.17 or newer**, and Menhir. Create a local opam switch so this
+compiler is selected for Watercheck independently of the Rocq toolchain:
+
+```sh
+cd watercheck
+opam switch create . ocaml-base-compiler.5.3.0 --no-switch --no-install
+opam install . --deps-only --switch=.
+```
+
+Run the switch-creation command only once per checkout. The local compiler and
+packages live in `watercheck/_opam/`; both `_opam/` and Dune's `_build/` are
+ignored by Git. `--no-switch` preserves the globally selected opam switch.
+
+Use `opam exec` to build and run with the local compiler, even if the current
+shell still has another switch on `PATH`:
+
+```sh
+opam exec --switch=. -- dune build
+opam exec --switch=. -- dune exec watercheck -- -pp -tab examples/4.d
+opam exec --switch=. -- dune exec watercheck -- -tintp examples/4.d
+```
+
+`-pp` prints the labeled program, `-tab` prints the label table, and `-tintp`
+runs the concrete interpreter. Example 3 reads one integer from standard input:
+
+```sh
+printf '0\n' | opam exec --switch=. -- dune exec watercheck -- -tintp examples/3.d
+```
+
+Setup verified with OCaml 5.3.0, Dune 3.24.1, and Menhir 20260209:
+`dune build` succeeded, all four concrete examples matched their expected final
+memories (input `0` for example 3), and `-pp -tab` succeeded on example 4.
+
+The abstract analyzer is still a skeleton: `-analyze` reaches an unimplemented
+function. Successful builds and concrete example runs validate the build setup;
+they do not validate the abstract analysis.
+
 ## Sources
 
 | Directory | Contents |
