@@ -1,0 +1,4 @@
+(executable
+ (public_name watercheck)
+ (name main)
+ (libraries watercheck))

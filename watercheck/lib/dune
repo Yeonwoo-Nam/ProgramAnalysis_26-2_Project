@@ -1,0 +1,8 @@
+(library
+ (name watercheck))
+
+(ocamllex lexer)
+
+(menhir
+ (modules parser)
+ (flags --dump))

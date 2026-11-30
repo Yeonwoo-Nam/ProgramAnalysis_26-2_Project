@@ -1,0 +1,47 @@
+(*
+ * SNU 4190.664A Static Program Analysis
+ *)
+open Watercheck
+
+let src = ref ""
+let opt_pp = ref false
+let opt_tab = ref false
+let opt_tintp = ref false
+let opt_analyze = ref false
+
+let main () =
+  Arg.parse
+    [
+      ("-pp", Arg.Unit (fun _ -> opt_pp := true), "print a labeled program");
+      ("-tab", Arg.Unit (fun _ -> opt_tab := true), "print a label table");
+      ( "-tintp",
+        Arg.Unit (fun _ -> opt_tintp := true),
+        "D transitional interpreter" );
+      ( "-analyze",
+        Arg.Unit (fun _ -> opt_analyze := true),
+        "Watercheck analyzer" );
+    ]
+    (fun x -> src := x)
+    ("Usage : " ^ Filename.basename Sys.argv.(0) ^ " [-option] [filename] ");
+  let lexbuf =
+    Lexing.from_channel (if !src = "" then stdin else open_in !src)
+  in
+  let pgm = Parser.prog Lexer.read lexbuf in
+  let open Syntax.Cmd in
+  if !opt_pp then string_of_lbl_t pgm |> print_endline;
+  (if !opt_tab then
+     tabulate pgm
+     |> Lbl_map.(
+          iter (fun l c ->
+              string_of_key l ^ " ↦ " ^ string_of_t c |> print_endline)));
+  (if !opt_tintp then
+     Analyzer.(trans_intp pgm |> Mem.string_of_t |> print_endline));
+  (if !opt_analyze then
+     Analyzer.(
+       analysis pgm |> watermarks
+       |> List.map (fun (l, w) -> "(" ^ string_of_lbl l ^ ", " ^ w ^ ")")
+       |> String.concat "; " |> print_endline));
+  if not (!opt_pp || !opt_tab || !opt_tintp || !opt_analyze) then
+    print_endline "Please provide an option! (-pp, -tab, -intp, -analyze)"
+
+let () = main ()
