@@ -171,11 +171,11 @@ Proof.
   destruct a as [r n],b as [s o]. intros [Hr Hn] Hb.
   apply fbottomb_state in Hb. apply fbottomb_state. destruct Hb as [HV [Hs Ho]].
   split;[exact HV|]. split.
-  - intros x Hx z Hz. apply (Hs x Hx),(Hr x Hx),Hz.
+  - intros x Hx. eapply residues_le_trans; [apply Hr,Hx|apply Hs,Hx].
   - intros t Ht. eapply scalar_le_trans;[apply Hn,Ht|apply Ho,Ht].
 Qed.
 Lemma water_top_sound M V m : water_gamma M V water_top m.
-Proof. split;intros;[exact I|apply stop_sound]. Qed.
+Proof. split;intros;[apply rtop_sound|apply stop_sound]. Qed.
 
 Section OperatorSoundness.
 Context (M : AddressMap) (V : list Var).
@@ -183,7 +183,8 @@ Lemma fbottomb_sound a m : fbottomb V a=true -> water_gamma M V a m -> False.
 Proof.
   destruct a as [r n]. rewrite fbottomb_state.
   intros [HV [Hr Hn]] [Hmr Hmn]. destruct V as [|x xs];[contradiction|].
-  apply (Hr x (or_introl eq_refl) (m (addr M x))),Hmr. left;reflexivity.
+  apply (@rbottom_empty (m (addr M x))).
+  eapply residues_le_sound; [apply Hr;left;reflexivity|apply Hmr;left;reflexivity].
 Qed.
 Lemma get_var_sound a m x : water_gamma M V a m -> vmem (get_var V a x) (m (addr M x)).
 Proof.
@@ -586,7 +587,7 @@ Lemma assign_const_residue a x c z :
   rmem (residues (assign_op M V x (EInt c) a) x) z -> z mod modulus=c mod modulus.
 Proof.
   intro Hr. unfold assign_op in Hr. destruct (fbottomb V a) eqn:Hbottom.
-  - change False in Hr. contradiction.
+  - exfalso. exact (rbottom_empty Hr).
   - cbn [residues] in Hr. destruct (string_dec x x);[|contradiction].
     change (rmem (radd (rconst c) (rconst 0)) z) in Hr.
     apply radd_exact in Hr. destruct Hr as [u [v [Hu [Hv He]]]].

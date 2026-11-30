@@ -1,5 +1,6 @@
 From Stdlib Require Import Lia Ring Bool Znumtheory ClassicalEpsilon Wf_nat.
 From DAnalyzer.Abstract Require Export TransitionSound.
+From DAnalyzer.Watermark Require Export Residues.
 Import ListNotations.
 Set Implicit Arguments.
 Open Scope Z_scope.
@@ -7,8 +8,6 @@ Open Scope Z_scope.
 (* Section 1: descriptor domains, abstraction, and concretization. *)
 
 (* Definitions. *)
-
-Definition modulus : Z := 260401.
 
 Inductive FInterval := IEmpty | IRange (lower upper : option Z).
 
@@ -56,23 +55,6 @@ Definition cleb c c' := match c,c' with
   | CEmpty,_ => true | _,CEmpty => false
   | Cong d r,Cong e s => dividesb e d && dividesb e (r-s) end.
 
-Inductive Residues := RAll | RSet (elements : list Z).
-
-Definition rmem R z := match R with RAll => True | RSet xs => In (z mod modulus) xs end.
-
-Definition canonical_residueb r := Z.leb 0 r && Z.ltb r modulus.
-
-Definition residue_elements R := match R with
-  | RAll => map Z.of_nat (seq 0 (Z.to_nat modulus))
-  | RSet xs => filter canonical_residueb xs
-  end.
-
-Definition rmemb R z := match R with RAll => true | RSet xs => existsb (Z.eqb (z mod modulus)) xs end.
-
-Definition rleb R S := match R,S with
-  | _,RAll => true | RAll,_ => false
-  | RSet xs,RSet ys => forallb (fun x => existsb (Z.eqb x) ys) xs end.
-
 Record Scalar := { fi : FInterval; fc : FCongruence }.
 
 Definition smem s z := imem (fi s) z /\ cmem (fc s) z.
@@ -99,16 +81,11 @@ Definition iemptyb i := match inormalize i with IEmpty => true | _ => false end.
 
 Definition cemptyb c := match c with CEmpty => true | _ => false end.
 
-Definition remptyb R := match R with RAll => false | RSet xs =>
-  match residue_elements (RSet xs) with [] => true | _ => false end end.
-
 Definition sbottomb s := iemptyb (fi s) && cemptyb (fc s).
 
 Definition interval_le i j := forall z, imem i z -> imem j z.
 
 Definition congruence_le c e := forall z, cmem c z -> cmem e z.
-
-Definition residues_le R S := forall z, rmem R z -> rmem S z.
 
 Definition scalar_le a b := interval_le (fi a) (fi b) /\ congruence_le (fc a) (fc b).
 
@@ -170,9 +147,6 @@ Definition interval_alpha (X : set Z) : FInterval :=
   epsilon (inhabits IEmpty) (interval_alpha_spec X).
 Definition congruence_alpha (X : set Z) : FCongruence :=
   epsilon (inhabits CEmpty) (congruence_alpha_spec X).
-Definition residues_alpha (X : set Z) : Residues := RSet
-  (filter (fun r => if excluded_middle_informative (exists z, X z /\ z mod modulus=r)
-                   then true else false) (residue_elements RAll)).
 Definition scalar_alpha (X : set Z) : Scalar :=
   {|fi:=interval_alpha X;fc:=congruence_alpha X|}.
 Definition scalar_gamma (s : Scalar) : set Z := smem s.
@@ -183,12 +157,10 @@ Definition water_alpha M (X : set Memory) : WaterMemory := FState
   (fun x => residues_alpha (fun z => exists m, X m /\ z=m(addr M x)))
   (fun t => scalar_alpha (fun z => exists m, X m /\ z=template_value M t m)).
 Definition water_join (X : set WaterMemory) : WaterMemory := FState
-  (fun x => residues_alpha (fun z => exists a, X a /\ rmem (residues a x) z))
+  (fun x => residues_join (fun r => exists a, X a /\ r=residues a x))
   (fun t => scalar_join (fun s => exists a, X a /\ s=numeric a t)).
 
 (* Properties. *)
-
-Lemma modulus_positive : 0 < modulus. Proof. reflexivity. Qed.
 
 Lemma sum_template_value M x y m :
   template_value M (sum_template x y) m = m (addr M x) + m (addr M y).
@@ -235,32 +207,6 @@ Proof.
     pose proof (Z.div_mod r (Z.abs d) Hz).
     split; intros [q Hq]; [exists (q-r/Z.abs d)|exists (q+r/Z.abs d)]; nia.
 Qed.
-
-Lemma residue_elements_spec R r :
-  In r (residue_elements R) <-> 0 <= r < modulus /\ rmem R r.
-Proof.
-  destruct R as [|xs]; cbn [residue_elements rmem].
-  - rewrite in_map_iff. split.
-    + intros [n [<- Hn]]. apply in_seq in Hn.
-      pose proof (Z2Nat.id modulus ltac:(pose proof modulus_positive; lia)).
-      split; [lia|tauto].
-    + intros [Hr _]. exists (Z.to_nat r). split; [apply Z2Nat.id; lia|].
-      apply in_seq. pose proof (Z2Nat.id r ltac:(lia)).
-      pose proof (Z2Nat.id modulus ltac:(pose proof modulus_positive; lia)). lia.
-  - rewrite filter_In. unfold canonical_residueb.
-    rewrite Bool.andb_true_iff, Z.leb_le, Z.ltb_lt. split.
-    + intros [Hin Hr]. split; [exact Hr|]. now rewrite Z.mod_small by lia.
-    + intros [Hr Hin]. rewrite Z.mod_small in Hin by lia. tauto.
-Qed.
-
-Lemma residue_elements_member R z : rmem R z -> In (z mod modulus) (residue_elements R).
-Proof.
-  intro Hz. apply residue_elements_spec. split; [apply Z.mod_pos_bound, modulus_positive|].
-  destruct R; cbn in *; [tauto|]. now rewrite Z.mod_mod by (pose proof modulus_positive; lia).
-Qed.
-
-Lemma rmem_mod R z : rmem R (z mod modulus) <-> rmem R z.
-Proof. destruct R; cbn; [tauto|]. rewrite Z.mod_mod by (pose proof modulus_positive;lia). tauto. Qed.
 
 Lemma bounded_Z_max (P : Z -> Prop) B :
   (exists x, P x) -> (forall x, P x -> x<=B) ->
@@ -390,22 +336,6 @@ Proof.
   - intros H z Hz. apply H,Hcover,Hz.
   - apply Hleast.
 Qed.
-Lemma residues_alpha_exact X z : rmem (residues_alpha X) z <->
-  exists v, X v /\ v mod modulus=z mod modulus.
-Proof.
-  unfold residues_alpha,rmem. rewrite filter_In. split.
-  - intros [Hrange H]. destruct (excluded_middle_informative _) as [Hex|Hno];[exact Hex|discriminate].
-  - intro H. split.
-    + apply residue_elements_spec. split;[apply Z.mod_pos_bound,modulus_positive|exact I].
-    + destruct (excluded_middle_informative _) as [Hex|Hno];[reflexivity|contradiction].
-Qed.
-Lemma residues_galois X R : residues_le (residues_alpha X) R <-> subset X (rmem R).
-Proof.
-  split.
-  - intros H z Hz. apply H,residues_alpha_exact. exists z;auto.
-  - intros H z Hz. apply residues_alpha_exact in Hz. destruct Hz as [v [Hv He]].
-    specialize (H v Hv). destruct R;[exact I|]. cbn in *. rewrite <-He. exact H.
-Qed.
 Lemma scalar_galois X s : scalar_le (scalar_alpha X) s <-> subset X (scalar_gamma s).
 Proof.
   change (interval_le (interval_alpha X) (fi s) /\ congruence_le (congruence_alpha X) (fc s) <->
@@ -432,38 +362,38 @@ Proof.
     apply (H t Ht);exact Hz.
 Qed.
 Lemma water_le_refl V a : water_le V a a.
-Proof. split;[intros x Hx z Hz;exact Hz|intros t Ht;split;intros z Hz;exact Hz]. Qed.
+Proof. split;[intros x Hx;apply residues_le_refl|intros t Ht;split;intros z Hz;exact Hz]. Qed.
 Lemma water_le_trans V a b c : water_le V a b -> water_le V b c -> water_le V a c.
 Proof.
   intros [Hr Hn] [Hs Ho]. split.
-  - intros x Hx z Hz. apply (Hs x Hx),(Hr x Hx),Hz.
+  - intros x Hx. eapply residues_le_trans; [apply Hr,Hx|apply Hs,Hx].
   - intros t Ht. destruct (Hn t Ht) as [Hi Hc],(Ho t Ht) as [Hj Hd].
     split;intros z Hz;[apply Hj,Hi,Hz|apply Hd,Hc,Hz].
 Qed.
 Lemma water_bottom_le V a : water_le V water_bottom a.
-Proof. split;[intros x Hx z Hz;contradiction|intros t Ht;split;intros z Hz;contradiction]. Qed.
+Proof. split;[intros x Hx;apply residues_bottom_le|intros t Ht;split;intros z Hz;contradiction]. Qed.
 Lemma water_le_top V a : water_le V a water_top.
 Proof.
-  split;[intros x Hx z Hz;exact I|intros t Ht;split;intros z Hz].
+  split;[intros x Hx;apply residues_le_top|intros t Ht;split;intros z Hz].
   - split;exact I.
   - exists z;ring.
 Qed.
 Lemma water_gamma_mono M V a b : water_le V a b -> subset (water_gamma M V a) (water_gamma M V b).
 Proof.
   intros [Hr Hn] m [Hmr Hmn]. split.
-  - intros x Hx. apply (Hr x Hx),Hmr,Hx.
+  - intros x Hx. eapply residues_le_sound; [apply Hr,Hx|apply Hmr,Hx].
   - intros t Ht. destruct (Hn t Ht) as [Hi Hc],(Hmn t Ht) as [Hz Hq]. split;[apply Hi,Hz|apply Hc,Hq].
 Qed.
 Lemma water_join_upper V X a : X a -> water_le V a (water_join X).
 Proof.
   intro Ha. split.
-  - intros x Hx z Hz. apply residues_alpha_exact. exists z. split;[exists a;auto|reflexivity].
+  - intros x Hx. apply residues_join_upper. exists a;auto.
   - intros t Ht. apply scalar_join_upper. exists a;auto.
 Qed.
 Lemma water_join_least V X a : (forall b, X b -> water_le V b a) -> water_le V (water_join X) a.
 Proof.
   intro H. split.
-  - intros x Hx. apply residues_galois. intros z [b [Hb Hz]]. apply (proj1 (H b Hb) x Hx),Hz.
+  - intros x Hx. apply residues_join_least. intros r [b [Hb ->]]. apply (proj1 (H b Hb)),Hx.
   - intros t Ht. apply scalar_join_least. intros s [b [Hb ->]]. apply (proj2 (H b Hb)),Ht.
 Qed.
 Theorem water_galois M V X a : water_le V (water_alpha M X) a <-> subset X (water_gamma M V a).

@@ -68,7 +68,7 @@ meaning when each operand has a unique value in the current memory, including
 all expressions without `ERead`. Both expansions duplicate their operands:
 copied reads are independent, and `<>` can then also return `2`.
 
-Project 2 follows the write-up in five modules under `src/Watermark/`.
+Project 2 follows the write-up in seven modules under `src/Watermark/`.
 `make audit` checks these modules and the examples with `Print Assumptions`
 and `coqchk`.
 
@@ -85,11 +85,11 @@ and `coqchk`.
 | Exercise 2: abstract interpreter | `outputs_sharp` | [src/Abstract/Interpreter.v:35](src/Abstract/Interpreter.v#L35) |
 | Exercise 2: interpreter soundness theorem | `outputs_sound` | [src/Abstract/InterpreterSound.v:69](src/Abstract/InterpreterSound.v#L69) |
 | --- | --- | --- |
-| Project 2: abstract memory | `WaterMemory` | [src/Watermark/AbstractMemory.v:141](src/Watermark/AbstractMemory.v#L141) |
+| Project 2: abstract memory | `WaterMemory` | [src/Watermark/AbstractMemory.v:118](src/Watermark/AbstractMemory.v#L118) |
 | Project 2: expression evaluation | `eval_expr` | [src/Watermark/Operators.v:151](src/Watermark/Operators.v#L151) |
-| Project 2: expression soundness | `eval_expr_sound` | [src/Watermark/OperatorProperty.v:342](src/Watermark/OperatorProperty.v#L342) |
+| Project 2: expression soundness | `eval_expr_sound` | [src/Watermark/OperatorProperty.v:343](src/Watermark/OperatorProperty.v#L343) |
 | Project 2: memory operators | `assign_op`, `store_op`, `assume_op`, `target_op` | [src/Watermark/Operators.v:172](src/Watermark/Operators.v#L172) |
-| Project 2: operator soundness | `assign_op_sound`, `store_op_sound`, `assume_op_sound`, `target_op_sound` | [src/Watermark/OperatorProperty.v:377](src/Watermark/OperatorProperty.v#L377) |
+| Project 2: operator soundness | `assign_op_sound`, `store_op_sound`, `assume_op_sound`, `target_op_sound` | [src/Watermark/OperatorProperty.v:378](src/Watermark/OperatorProperty.v#L378) |
 | Project 2: domain instance | `specification_domain` | [src/Watermark/Domain.v:20](src/Watermark/Domain.v#L20) |
-| Project 2: invariant certificate soundness | `checked_invariant_absence` | [src/Watermark/Domain.v:63](src/Watermark/Domain.v#L63) |
+| Project 2: invariant certificate soundness | `checked_invariant_absence` | [src/Watermark/Domain.v:62](src/Watermark/Domain.v#L62) |
 | --- | --- | --- |

@@ -49,9 +49,9 @@ Qed.
 Lemma zero_summary_checks V : excludes_P1 V zero_summary /\ excludes_P2 V zero_summary.
 Proof.
   split.
-  - intros x Hx H. change (rmem (rconst 0) 123) in H. vm_compute in H. destruct H as [H|[]];discriminate.
+  - intros x Hx H. change (rmem (rconst 0) 123) in H. apply rmemb_spec in H. vm_compute in H. discriminate.
   - intros x y Hx Hy Hxy. right. intro H.
-    change (rmem (radd (rconst 0) (rconst 0)) 123) in H. vm_compute in H. destruct H as [H|[]];discriminate.
+    change (rmem (radd (rconst 0) (rconst 0)) 123) in H. apply rmemb_spec in H. vm_compute in H. discriminate.
 Qed.
 Definition zero_program : Program.
 Proof. refine {|root:=CAssign 0 X (EInt 0)|}. repeat constructor. intros H;inversion H. Defined.
@@ -62,7 +62,7 @@ Lemma zero_assignment_stable M V :
 Proof.
   change (water_le V (assign_op M V X (EInt 0) zero_summary) zero_summary).
   unfold assign_op. rewrite zero_summary_not_bottom. split.
-  - intros y Hy. cbn. destruct (string_dec y X);intros z Hz;exact Hz.
+  - intros y Hy. cbn. destruct (string_dec y X);apply residues_le_refl.
   - intros [y|y z|y z] Ht;try apply fscalar_le_top.
     cbn [numeric affected]. destruct (String.eqb X y) eqn:Hxy.
     + apply String.eqb_eq in Hxy. subst y. unfold post_template,replaced.

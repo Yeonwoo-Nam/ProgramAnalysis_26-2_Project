@@ -102,6 +102,12 @@ Print Assumptions congruence_alpha_exists.
 Print Assumptions interval_galois.
 Print Assumptions congruence_galois.
 Print Assumptions residues_galois.
+Print Assumptions modulus_factors.
+Print Assumptions modulus_components.
+Print Assumptions residues_alpha_exact.
+Print Assumptions residues_join_upper.
+Print Assumptions residues_join_least.
+Print Assumptions remptyb_spec.
 Print Assumptions scalar_galois.
 Print Assumptions water_cpo.
 Print Assumptions water_galois.
@@ -190,6 +196,10 @@ Print Assumptions congruence_normalization.
 Print Assumptions residues_zero_product.
 Print Assumptions residues_empty_operations.
 Print Assumptions residues_composite_modulus.
+Print Assumptions split_negative_residue.
+Print Assumptions split_factor_products.
+Print Assumptions split_join_forgets_correlation.
+Print Assumptions split_empty_component.
 Print Assumptions scalar_intersection_singleton.
 Print Assumptions scalar_intersection_empty.
 Print Assumptions scalar_intersection_unknown.

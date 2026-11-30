@@ -36,20 +36,22 @@ $V$는 strict total order $\prec$를 갖는 프로그램 변수의 유한집합�
 $\addr:V\hookrightarrow\mathbb Z$는 단사함수이다. 다음 표기를 사용한다:
 \begin{gather*}
  \mathrm{M}=\mathbb Z\to\mathbb Z,\quad
- m_x=m(\addr(x)),\quad 
- N=260401,\quad\mathbb Z_N=\{0,\ldots,N-1\},\quad\remN z=z\bmod N.
+ m_x=m(\addr(x)),\quad\remN z=z\bmod N,\\
+ N_1=109,\quad N_2=2389,\quad N=N_1N_2=260401,\quad
+ \mathbb Z_n=\{0,\ldots,n-1\}.
 \end{gather*}
-% 검출할 성질은
-% \[
-%  \mathrm{P1}(m)\iff\exists x\in V.\ \remN{m_x}=123,\qquad
-%  \mathrm{P2}(m)\iff\exists x,y\in V.\ x\ne y\land m_x+m_y=123
-% \]
-% 이며, 초기 지점과 종료 지점을 포함한 모든 도달 상태를 검사한다.
+검출할 성질은
+\[
+ \mathrm{P1}(m)\iff\exists x\in V.\ \remN{m_x}=123,\qquad
+ \mathrm{P2}(m)\iff\exists x,y\in V.\ x\ne y\land m_x+m_y=123
+\]
+이며, 초기 지점과 종료 지점을 포함한 모든 도달 상태를 검사한다.
 
 \section*{1. 요약 의미공간}
 \paragraph{성분 공간.}
 \begin{align*}
- \Rsharp&=\ps{\mathbb Z_N},\\
+ R_i^\sharp&=\ps{\mathbb Z_{N_i}}\quad(i=1,2),\qquad
+ \Rsharp=R_1^\sharp\times R_2^\sharp,\\
  \Isharp&=\{\bot_I\}\uplus
    \{[\ell,u]\mid\ell\in\mathbb Z\cup\{-\infty\},\
                     u\in\mathbb Z\cup\{+\infty\},\ \ell\le u\},\\
@@ -59,11 +61,21 @@ $\addr:V\hookrightarrow\mathbb Z$는 단사함수이다. 다음 표기를 사용
 \end{align*}
 로 정의한다. 각 공간의 최소·최대 원소는
 \[
- \bot_R=\emptyset,\qquad
- \top_R=\mathbb Z_N,\qquad\top_I=[-\infty,+\infty],\qquad\top_C=\langle1,0\rangle.
+ \bot_R=(\emptyset,\emptyset),\qquad
+ \top_R=(\mathbb Z_{N_1},\mathbb Z_{N_2}),\qquad
+ \top_I=[-\infty,+\infty],\qquad\top_C=\langle1,0\rangle.
 \]
-이다.
+이다. $R=(R_1,R_2)$로 쓰고, 각 성분의 순서는 집합의 포함관계로 둔다.
 \paragraph{성분별 추상화 함수.}
+$\Rsharp$의 추상화와 실제화는
+\begin{gather*}
+ \alpha_{R_i}(X)=\{z\bmod N_i\mid z\in X\},\qquad
+ \alpha_R(X)=(\alpha_{R_1}(X),\alpha_{R_2}(X)),\\
+ \gamma_R(R)=\{z\in\mathbb Z\mid
+   z\bmod N_1\in R_1\ \land\ z\bmod N_2\in R_2\}
+\end{gather*}
+이다. 두 모듈러 성분의 결합 관계는 저장하지 않는다.
+
 $\alpha_I:\ps{\mathbb Z}\to\Isharp$와 $\gamma_I:\Isharp\to\ps{\mathbb Z}$를
 \begin{gather*}
  \alpha_I(X)=
@@ -92,7 +104,7 @@ $\alpha_C:\ps{\mathbb Z}\to\Csharp$와 $\gamma_C:\Csharp\to\ps{\mathbb Z}$를
 \end{gather*}
 로 정의한다. 순서는
 \[
- R\sqsubseteq_R S\iff R\subseteq S,\qquad
+ R\sqsubseteq_R S\iff R_1\subseteq S_1\ \land\ R_2\subseteq S_2,\qquad
  a\sqsubseteq_D b\iff\gamma_D(a)\subseteq\gamma_D(b)\quad(D\in\{I,C\})
 \]
 로 정의한다.
@@ -126,13 +138,23 @@ $\alpha_C:\ps{\mathbb Z}\to\Csharp$와 $\gamma_C:\Csharp\to\ps{\mathbb Z}$를
  \alpha_M:\ps{\mathrm{M}}\to\Msharp,\qquad
  \gamma_M:\Msharp\to\ps{\mathrm{M}},\\
  \alpha_M(X)=
- \bigl(x\mapsto\{\remN{m_x}\mid m\in X\},\
+ \bigl(x\mapsto\alpha_R(\{m_x\mid m\in X\}),\
        t\mapsto\alpha_S(\{t(m)\mid m\in X\})\bigr),\\
  \gamma_M(\rho,\kappa)=
  \{m\in\mathrm{M}\mid
-   (\forall x\in V.\ \remN{m_x}\in\rho(x))\land
+   (\forall x\in V.\ m_x\in\gamma_R(\rho(x)))\land
    (\forall t\in T.\ t(m)\in\gamma_S(\kappa(t)))\}.
 \end{gather*}
+여기서 $\rho_i(x)$는 $\rho(x)$의 모듈러스 $N_i$ 성분이다.
+$\gcd(109,2389)=1$이므로 중국인의 나머지 정리에 의해
+\[
+ \remN z=123\iff z\bmod109=14\ \land\ z\bmod2389=123.
+\]
+따라서 모든 $x\in V$에 대해 $14\notin\rho_1(x)$ 또는
+$123\notin\rho_2(x)$이면 P1이 성립하지 않는다.
+P2도 모든 서로 다른 변수 쌍에 대해 $123\notin\gamma_S(\kappa(x+y))$이거나,
+$\rho(x)+^\sharp\rho(y)$의 어느 한 성분이 대응하는 나머지 $14$ 또는 $123$을
+제외하면 성립하지 않는다. 두 성분이 모두 해당 나머지를 포함하면 나머지 검사만으로는 부재를 보장하지 않는다.
 
 \begin{proposition}[완비격자와 Galois connection]
 $(\Msharp,\sqsubseteq_M)$은 완비격자이며, 모든
@@ -145,14 +167,26 @@ $b\in\Msharp$, $X\subseteq\mathrm{M}$에 대해
 
 \section*{2. 수치 연산}
 \paragraph{나머지 연산.}
-$R,S\in\Rsharp$에 대해
+$R,S\in\Rsharp$, $i\in\{1,2\}$에 대해 성분별로 계산한다:
 \begin{gather*}
- R+^\sharp S=\{\remN{r+s}\mid r\in R,\ s\in S\},\qquad
- -^\sharp R=\{\remN{-r}\mid r\in R\},\\
- R\times^\sharp S=\{\remN{rs}\mid r\in R,\ s\in S\},\qquad
- R\sqcup_R S=R\cup S
+ (R+^\sharp S)_i=\{(r+s)\bmod N_i\mid r\in R_i,\ s\in S_i\},\qquad
+ (-^\sharp R)_i=\{(-r)\bmod N_i\mid r\in R_i\},\\
+ (R\times^\sharp S)_i=\{rs\bmod N_i\mid r\in R_i,\ s\in S_i\},\qquad
+ (R\sqcup_R S)_i=R_i\cup S_i.
 \end{gather*}
-를 사용한다. 각 집합은 $\mathbb Z_N$의 부분집합이므로 유한하다.
+산술에서 $\bot_R$ 입력은 $\bot_R$로 전파된다.
+각 성분의 연산은 해당 모듈러스에서 정확하다. 서로 독립적인 성분을 CRT로 결합할 수 있으므로
+표현된 입력 집합에서 계산한 결과의 $N$-나머지도 정확히 표현한다:
+\[
+ \gamma_R(R\mathbin{\circ^\sharp}S)=
+ \{z\in\mathbb Z\mid\exists x\in\gamma_R(R),y\in\gamma_R(S).
+   \ z\equiv x\mathbin\circ y\pmod N\}
+ \quad(\circ\in\{+,\times\}).
+\]
+반면 합류는 두 성분 사이의 관계를 잊으므로 실제 합집합보다 클 수 있다.
+예를 들어 임의 정수에 $109$를 곱한 결과는 $(\{0\},\mathbb Z_{2389})$로,
+$2389$를 곱한 결과는 $(\mathbb Z_{109},\{0\})$로 표현한다.
+모든 피연산자 쌍을 열거하는 계산의 크기도 최대 $N^2$에서 $109^2+2389^2$로 줄어든다.
 
 \paragraph{Interval 연산.}
 $I=[\ell,u]$, $J=[\ell',u']$에 대해
@@ -204,9 +238,9 @@ $\langle d,r\bmod d\rangle$로 정규화한다.
 식의 값은 세 성분을 함께 사용하여 요약한다:
 \[
  \mathcal V^\sharp=\Rsharp\times\Ssharp,\qquad
- \gamma_V(R,(I,C))=\{z\in\mathbb Z\mid\remN z\in R,\ z\in\gamma_I(I)\cap\gamma_C(C)\}.
+ \gamma_V(R,(I,C))=\gamma_R(R)\cap\gamma_I(I)\cap\gamma_C(C).
 \]
-정수 $c$의 정확한 요약을 $\widehat c=(\{\remN c\},([c,c],\langle0,c\rangle))$라
+정수 $c$의 정확한 요약을 $\widehat c=(\alpha_R(\{c\}),([c,c],\langle0,c\rangle))$라
 쓰고, $\top_V=(\top_R,(\top_I,\top_C))$로 둔다.
 값의 덧셈, 곱셈, 부호 반전과 상수배는 세 성분에 각각 위 연산을 적용한다.
 각 성분의 안전성에서, 예를 들어
@@ -306,7 +340,7 @@ $L\le U$이면 $[L,U]$, 아니면 $\bot_I$로 정의한다.
  \bot_V&\sigma(s_-)=\bot\ \land\ \sigma(s_+)=\bot,\\
  \widehat1&\sigma(s_-)\ne\bot\ \land\ \sigma(s_+)=\bot,\\
  \widehat0&\sigma(s_-)=\bot\ \land\ \sigma(s_+)\ne\bot,\\
- (\{0,1\},([0,1],\top_C))&\text{그 밖의 경우}.
+ ((\{0,1\},\{0,1\}),([0,1],\top_C))&\text{그 밖의 경우}.
  \end{cases}
 \]
 예를 들어 $x<x+1$은 차이식이 $-1$로 정규화되므로 $\widehat1$로 평가한다.

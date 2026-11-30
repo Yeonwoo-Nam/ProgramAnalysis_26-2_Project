@@ -81,7 +81,7 @@
   \qquad X\in\ps{\mathrm M}.
 \]
 \[
-  N=260401,\qquad \mathbb Z_N=\{0,\ldots,N-1\},
+  N_1=109,\qquad N_2=2389,\qquad N=N_1N_2=260401,
   \qquad \remN z=z\bmod N.
 \]
 \begin{block}{분석 목표}
@@ -100,43 +100,67 @@
 \]
 \end{block}
 \[
-  \Rsharp=\ps{\mathbb Z_N},\qquad
-  R\sqsubseteq_R S\iff R\subseteq S.
+  R_i^\sharp=\ps{\mathbb Z_{N_i}}\ (i=1,2),\qquad
+  \Rsharp=R_1^\sharp\times R_2^\sharp,\qquad R=(R_1,R_2).
 \]
 \[
-  \bot_R=\emptyset,\qquad \top_R=\mathbb Z_N.
+  R\sqsubseteq_R S\iff R_1\subseteq S_1\land R_2\subseteq S_2,\qquad
+  \bot_R=(\emptyset,\emptyset),\quad \top_R=(\mathbb Z_{N_1},\mathbb Z_{N_2}).
 \]
 \begin{align*}
-  \alpha_R(X)&=\{\remN z\mid z\in X\},\qquad X\subseteq\mathbb Z,\\
-  \gamma_R(R)&=\{z\in\mathbb Z\mid\remN z\in R\}.
+  \alpha_{R_i}(X)&=\{z\bmod N_i\mid z\in X\},\quad
+  \alpha_R(X)=(\alpha_{R_1}(X),\alpha_{R_2}(X)),\\
+  \gamma_R(R)&=\{z\in\mathbb Z\mid z\bmod N_i\in R_i\ (i=1,2)\}.
 \end{align*}
 \begin{block}{요약 메모리에서 P1의 부재 확인}
-  $\rho(x)$가 $m_x$의 가능한 모든 나머지를 포함할 때,
-  $\forall x\in V.\ 123\notin\rho(x)$이면 P1이 성립하지 않는다.
+  $123\bmod N_1=14$, $123\bmod N_2=123$이므로,
+  $\forall x\in V.\ 14\notin\rho_1(x)\lor123\notin\rho_2(x)$이면 P1이 성립하지 않는다.
 \end{block}
 \end{frame}
 
 % 4. Arithmetic in R^sharp.
 \begin{frame}{$\Rsharp$의 나머지 연산}
 \compact
-$R,S\subseteq\mathbb Z_N$에 대해 가능한 모든 나머지를 계산한다:
+$R,S\in\Rsharp$에 대해 각 성분 $i=1,2$에서 계산한다:
 \begin{align*}
-  R+^\sharp S&=\{\remN{r+s}\mid r\in R,\ s\in S\},\\[2pt]
-  -^\sharp R&=\{\remN{-r}\mid r\in R\},\\[2pt]
-  R\times^\sharp S&=\{\remN{rs}\mid r\in R,\ s\in S\},\\[2pt]
-  R\sqcup_R S&=R\cup S.
+  (R+^\sharp S)_i&=\{(r+s)\bmod N_i\mid r\in R_i,\ s\in S_i\},\\[2pt]
+  (-^\sharp R)_i&=\{(-r)\bmod N_i\mid r\in R_i\},\\[2pt]
+  (R\times^\sharp S)_i&=\{rs\bmod N_i\mid r\in R_i,\ s\in S_i\},\\[2pt]
+  (R\sqcup_R S)_i&=R_i\cup S_i.
 \end{align*}
 \[
-  k\cdot^\sharp R=\{\remN{kr}\mid r\in R\},\qquad k\in\mathbb Z.
+  (k\cdot^\sharp R)_i=\{kr\bmod N_i\mid r\in R_i\},\qquad k\in\mathbb Z.
 \]
 \begin{itemize}
-  \item 산술 연산에서 $\bot_R=\emptyset$ 입력은 $\bot_R$로 전파한다.
-  \item 각 결과는 유한집합이며, 주어진 나머지 집합에 대해 정확하다.
+  \item 산술 연산에서 $\bot_R=(\emptyset,\emptyset)$ 입력은 $\bot_R$로 전파한다.
 \end{itemize}
+\end{frame}
+
+% Cost and precision of the independent residue components.
+\begin{frame}{나머지 공간: 계산 비용과 정밀도}
+\small\compact
+\begin{center}
+\begin{tabular}{lrr}
+\toprule
+ & $\ps{\mathbb Z_N}$ & $R_1^\sharp\times R_2^\sharp$\\
+\midrule
+비트 벡터의 크기 & $260401$ bits & $109+2389=2498$ bits\\
+산술의 최대 피연산자 쌍 수 & $260401^2$ & $109^2+2389^2$\\
+\bottomrule
+\end{tabular}
+\end{center}
+비트 벡터 기준 약 $104$배의 공간 절약이 가능하다.
+Rocq 구현은 작은 모듈러스별 유한 리스트와 별도의 $\top$ 표현을 사용한다.
+\begin{block}{두 나머지 성분 사이의 결합 관계는 저장하지 않는다}
 \[
-  \{N-1\}+^\sharp\{124\}=\{123\},\qquad
-  -^\sharp\{1\}=\{N-1\}.
+ \alpha_R(\{232,2512\})=(\{14,5\},\{232,123\}).
 \]
+이 요약은 서로 다른 값에서 온 나머지를 조합하여 $123$도 허용한다:
+\[
+ 123\bmod109=14,\qquad123\bmod2389=123.
+\]
+따라서 합류에서 정밀도를 잃을 수 있으며, 각 성분의 배제 검사는 계속 안전하다.
+\end{block}
 \end{frame}
 
 % 5. P2 and I^sharp.
@@ -264,11 +288,11 @@ $C=\langle d,r\rangle$, $D=\langle e,s\rangle$에 대해 다음과 같이 정의
 여기서 $t(m)$은 template의 평가값이고, $\FV(t)$는 자유변수의 집합이다.
 \begin{align*}
  \alpha_M(X)
-  &=\bigl(x\mapsto\{\remN{m_x}\mid m\in X\},\ 
+  &=\bigl(x\mapsto\alpha_R(\{m_x\mid m\in X\}),\
           t\mapsto\alpha_S(\{t(m)\mid m\in X\})\bigr),\\
  \gamma_M(\rho,\kappa)
   &=\bigl\{m\in\mathrm M\ \bigm|\
-     (\forall x\in V.\ \remN{m_x}\in\rho(x))\land
+     (\forall x\in V.\ m_x\in\gamma_R(\rho(x)))\land
      (\forall t\in T.\ t(m)\in\gamma_S(\kappa(t)))\bigr\}.
 \end{align*}
 순서, 합류, $\bot_M$, $\top_M$은 각 성분과 함수의 각 점에서 정의한다.
@@ -317,8 +341,8 @@ $\val E^\sharp(a)=\val{\mathcal D(E)}^\sharp(a)$.
 \setlength{\belowdisplayskip}{2pt}
 \begin{gather*}
  \Vsharp=\Rsharp\times\Ssharp,\qquad
- \gamma_V(R,(I,C))=\{z\in\mathbb Z\mid\remN z\in R,\ z\in\gamma_S(I,C)\},\\
- \widehat c=(\{\remN c\},([c,c],\langle0,c\rangle)),\qquad
+ \gamma_V(R,(I,C))=\gamma_R(R)\cap\gamma_S(I,C),\\
+ \widehat c=(\alpha_R(\{c\}),([c,c],\langle0,c\rangle)),\qquad
  \nu_a(x)=(\rho(x),\kappa(x)).
 \end{gather*}
 \begin{block}{정규화 후 평가}
@@ -407,7 +431,7 @@ $\sigma$는 interval과 congruence의 교집합이 비었는지 판별한다.
   \bot_V&\sigma(s_-)=\bot\ \land\ \sigma(s_+)=\bot,\\
   \widehat1&\sigma(s_-)\ne\bot\ \land\ \sigma(s_+)=\bot,\\
   \widehat0&\sigma(s_-)=\bot\ \land\ \sigma(s_+)\ne\bot,\\
-  (\{0,1\},([0,1],\top_C))&\text{그 밖의 경우}.
+  ((\{0,1\},\{0,1\}),([0,1],\top_C))&\text{그 밖의 경우}.
  \end{cases}
 \]
 \begin{block}{약어가 포함된 비교식도 같은 규칙으로 평가}

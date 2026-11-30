@@ -47,8 +47,7 @@ Context (M : AddressMap) (V : list Var).
 Theorem excludes_P1_sound a m : water_gamma M V a m -> excludes_P1 V a -> ~P1 M V m.
 Proof.
   intros [Hr Hn] Hsafe [x [Hx Hwater]]. apply (Hsafe x Hx).
-  pose proof (Hr x Hx) as Hmem. destruct (residues a x);[exact I|].
-  cbn [rmem] in *. rewrite Hwater in Hmem. exact Hmem.
+  eapply rmem_same_mod; [exact Hwater|apply Hr,Hx].
 Qed.
 Theorem excludes_P2_sound a m : water_gamma M V a m -> excludes_P2 V a -> ~P2 M V m.
 Proof.

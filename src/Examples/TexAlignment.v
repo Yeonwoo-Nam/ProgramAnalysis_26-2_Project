@@ -42,19 +42,34 @@ Proof. vm_compute. split; reflexivity. Qed.
 Example residues_composite_modulus :
   rmemb (rmul RAll (rconst 109)) 109 = true /\
   rmemb (rmul RAll (rconst 109)) 1 = false.
-Proof.
-  split.
-  - apply rmemb_spec. replace 109 with (1*109) by reflexivity.
-    apply rmul_sound; [exact I|apply rconst_sound].
-  - apply Bool.not_true_iff_false. intro H. apply rmemb_spec in H.
-    change (rmem (rbinary Z.mul (RSet [109]) RAll) 1) in H.
-    apply rbinary_spec in H. destruct H as [x [y [Hx [Hy He]]]].
-    change (In x [109]) in Hx. destruct Hx as [<-|[]].
-    pose proof (Z.mod_mod_divide (109*y) modulus 109 ltac:(exists 2389;reflexivity)) as Hmod.
-    rewrite <- He in Hmod.
-    replace (109*y) with (y*109) in Hmod by ring.
-    rewrite Z.mod_mul in Hmod by discriminate. vm_compute in Hmod. discriminate.
-Qed.
+Proof. vm_compute. split; reflexivity. Qed.
+
+Example split_negative_residue :
+  rleft (rconst (-1)) = RS.RSet [108] /\
+  rright (rconst (-1)) = RS.RSet [2388].
+Proof. vm_compute. split; reflexivity. Qed.
+
+(* Scaling arbitrary input by a factor requires no enumeration of Z_260401. *)
+Example split_factor_products :
+  rmul RAll (rconst 109) = SplitResidues (RS.RSet [0]) RS.RAll /\
+  rmul RAll (rconst 2389) = SplitResidues RS.RAll (RS.RSet [0]).
+Proof. vm_compute. split; reflexivity. Qed.
+
+Example split_join_forgets_correlation :
+  rmemb (rconst 232) 123 = false /\
+  rmemb (rconst 2512) 123 = false /\
+  rmemb (rjoin (rconst 232) (rconst 2512)) 123 = true.
+Proof. vm_compute. repeat split; reflexivity. Qed.
+
+(* The product order distinguishes asymmetric empty descriptions from bottom;
+   membership still rejects every integer if either component is empty. *)
+Example split_empty_component :
+  remptyb (SplitResidues (RS.RSet []) RS.RAll) = false /\
+  rleb (SplitResidues (RS.RSet []) RS.RAll) (RSet []) = false /\
+  rmemb (SplitResidues (RS.RSet []) RS.RAll) 0 = false /\
+  rmemb (SplitResidues RS.RAll (RS.RSet [])) 0 = false /\
+  rjoin (RSet []) (rconst 7) = rconst 7.
+Proof. vm_compute. repeat split; reflexivity. Qed.
 
 Example scalar_intersection_singleton :
   scalar_case {|fi:=IRange (Some 0) (Some 2);fc:=Cong 2 1|} = SSingleton 1.

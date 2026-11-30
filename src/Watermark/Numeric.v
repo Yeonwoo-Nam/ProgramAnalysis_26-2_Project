@@ -8,41 +8,6 @@ Open Scope Z_scope.
 
 (* Definitions. *)
 
-Definition rconst z := RSet [z mod modulus].
-
-Definition rjoin R S := match R,S with RSet xs,RSet ys => RSet (xs++ys) | _,_ => RAll end.
-
-Definition runary (op : Z -> Z) R := match R with
-  | RAll => RAll
-  | RSet xs => RSet (map (fun x => op x mod modulus) (residue_elements (RSet xs)))
-  end.
-
-Definition rbinary (op : Z -> Z -> Z) R S :=
-  RSet (flat_map (fun x => map (fun y => op x y mod modulus) (residue_elements S))
-                 (residue_elements R)).
-
-Definition radd R S := match R,S with
-  | RAll,RAll => RAll
-  | RAll,RSet ys => match residue_elements (RSet ys) with [] => RSet [] | _ => RAll end
-  | RSet xs,RAll => match residue_elements (RSet xs) with [] => RSet [] | _ => RAll end
-  | RSet _,RSet _ => rbinary Z.add R S
-  end.
-
-Definition rscale_all xs :=
-  match residue_elements (RSet xs) with
-  | [] => RSet []
-  | [k] => if Z.eqb k 0 then RSet [0] else
-           if Z.eqb (Z.gcd k modulus) 1 then RAll else rbinary Z.mul (RSet [k]) RAll
-  | ks => rbinary Z.mul (RSet ks) RAll
-  end.
-
-Definition rmul R S := match R,S with
-  | RAll,RAll => RAll
-  | RAll,RSet ys => rscale_all ys
-  | RSet xs,RAll => rscale_all xs
-  | RSet _,RSet _ => rbinary Z.mul R S
-  end.
-
 Definition iconst z := IRange (Some z) (Some z).
 
 Definition badd (a b : option Z) :=
@@ -328,107 +293,6 @@ Proof.
   intros [[a Ha] [b Hb]] z [q Hq]. exists (q*a+b). nia.
 Qed.
 
-Lemma rconst_sound z : rmem (rconst z) z. Proof. left; reflexivity. Qed.
-
-Lemma rjoin_sound R S z : rmem R z \/ rmem S z -> rmem (rjoin R S) z.
-Proof. destruct R,S; cbn; try tauto. rewrite in_app_iff. tauto. Qed.
-
-Lemma runary_member op R x : rmem R x ->
-  rmem (runary op R) (op (x mod modulus)).
-Proof.
-  destruct R; cbn [runary rmem]; [tauto|]. intro Hx.
-  apply in_map_iff. exists (x mod modulus). split; [reflexivity|].
-  apply residue_elements_member, Hx.
-Qed.
-
-Lemma rbinary_member op R S x y : rmem R x -> rmem S y ->
-  rmem (rbinary op R S) (op (x mod modulus) (y mod modulus)).
-Proof.
-  intros Hx Hy. unfold rbinary. cbn [rmem]. apply in_flat_map.
-  exists (x mod modulus). split; [apply residue_elements_member,Hx|].
-  apply in_map_iff. exists (y mod modulus). split; [reflexivity|apply residue_elements_member,Hy].
-Qed.
-
-Lemma rbinary_spec op R S z : rmem (rbinary op R S) z <->
-  exists x y, In x (residue_elements R) /\ In y (residue_elements S) /\
-              z mod modulus = op x y mod modulus.
-Proof.
-  unfold rbinary. cbn [rmem]. rewrite in_flat_map. split.
-  - intros [x [Hx Hy]]. apply in_map_iff in Hy. destruct Hy as [y [He Hy]].
-    exists x,y. auto.
-  - intros [x [y [Hx [Hy He]]]]. exists x. split; [exact Hx|].
-    apply in_map_iff. exists y. auto.
-Qed.
-
-Lemma rneg_sound R z : rmem R z -> rmem (runary Z.opp R) (-z).
-Proof.
-  intro Hz. pose proof (runary_member Z.opp R z Hz) as H.
-  destruct (runary Z.opp R); cbn in *; [tauto|].
-  change (In ((0-z) mod modulus) elements).
-  change (In ((0-z mod modulus) mod modulus) elements) in H.
-  now rewrite Zminus_mod_idemp_r in H.
-Qed.
-
-Lemma rbinary_add_sound R S x y : rmem R x -> rmem S y -> rmem (rbinary Z.add R S) (x+y).
-Proof.
-  intros Hx Hy. pose proof (rbinary_member Z.add R S x y Hx Hy) as H.
-  unfold rbinary in *. cbn [rmem] in *.
-  now rewrite <- Z.add_mod in H by (pose proof modulus_positive; lia).
-Qed.
-
-Lemma rbinary_mul_sound R S x y : rmem R x -> rmem S y -> rmem (rbinary Z.mul R S) (x*y).
-Proof.
-  intros Hx Hy. pose proof (rbinary_member Z.mul R S x y Hx Hy) as H.
-  unfold rbinary in *. cbn [rmem] in *.
-  now rewrite <- Z.mul_mod in H by (pose proof modulus_positive; lia).
-Qed.
-
-Lemma radd_sound R S x y : rmem R x -> rmem S y -> rmem (radd R S) (x+y).
-Proof.
-  destruct R as [|xs],S as [|ys]; intros Hx Hy; cbn [radd]; try tauto.
-  - pose proof (residue_elements_member (RSet ys) y Hy) as H.
-    destruct (residue_elements (RSet ys)); [contradiction|exact I].
-  - pose proof (residue_elements_member (RSet xs) x Hx) as H.
-    destruct (residue_elements (RSet xs)); [contradiction|exact I].
-  - apply rbinary_add_sound; assumption.
-Qed.
-
-Lemma rscale_all_sound xs x y : rmem (RSet xs) x -> rmem (rscale_all xs) (x*y).
-Proof.
-  intro Hx. pose proof (residue_elements_member (RSet xs) x Hx) as Hin.
-  unfold rscale_all. destruct (residue_elements (RSet xs)) as [|k ks] eqn:He; [contradiction|].
-  destruct ks as [|k' ks].
-  - destruct (Z.eqb_spec k 0) as [->|Hk].
-    + cbn in Hin. destruct Hin as [Heq|[]]. cbn [rmem]. left.
-      rewrite Z.mul_mod by (pose proof modulus_positive; lia). rewrite <- Heq. cbn.
-      reflexivity.
-    + destruct (Z.eqb (Z.gcd k modulus) 1); [exact I|].
-      apply rbinary_mul_sound; [cbn;exact Hin|exact I].
-  - apply rbinary_mul_sound; [|exact I]. cbn [rmem]. exact Hin.
-Qed.
-
-Lemma rmul_sound R S x y : rmem R x -> rmem S y -> rmem (rmul R S) (x*y).
-Proof.
-  destruct R as [|xs],S as [|ys]; intros Hx Hy; cbn [rmul]; try tauto.
-  - rewrite Z.mul_comm. apply rscale_all_sound,Hy.
-  - apply rscale_all_sound,Hx.
-  - apply rbinary_mul_sound; assumption.
-Qed.
-
-Lemma rmemb_spec R z : rmemb R z=true <-> rmem R z.
-Proof.
-  destruct R; cbn; [intuition|]. rewrite existsb_exists. split.
-  - intros [v [Hv He]]. apply Z.eqb_eq in He. now subst.
-  - intros H. exists (z mod modulus). split; [exact H|apply Z.eqb_refl].
-Qed.
-
-Lemma rleb_sound R S : rleb R S=true -> forall z, rmem R z -> rmem S z.
-Proof.
-  destruct R,S; cbn; try discriminate; try tauto.
-  intros H z Hz. rewrite forallb_forall in H. specialize (H _ Hz).
-  apply existsb_exists in H. destruct H as [v [Hv He]]. apply Z.eqb_eq in He. now subst.
-Qed.
-
 Lemma stop_sound z : smem stop z. Proof. split; [apply itop_sound|apply ctop_sound]. Qed.
 
 Lemma sconst_sound z : smem (sconst z) z. Proof. split; [apply iconst_sound|apply cconst_sound]. Qed.
@@ -454,7 +318,7 @@ Proof. unfold smemb,smem. rewrite Bool.andb_true_iff, imemb_spec, cmemb_spec. ta
 Lemma sleb_sound a b : sleb a b=true -> forall z, smem a z -> smem b z.
 Proof. unfold sleb,smem. rewrite Bool.andb_true_iff. intros [Hi Hc] z []. split; [eapply ileb_sound|eapply cleb_sound]; eauto. Qed.
 
-Lemma vtop_sound z : vmem vtop z. Proof. split; [exact I|apply stop_sound]. Qed.
+Lemma vtop_sound z : vmem vtop z. Proof. split; [apply rtop_sound|apply stop_sound]. Qed.
 
 Lemma vconst_sound z : vmem (vconst z) z. Proof. split; [apply rconst_sound|apply sconst_sound]. Qed.
 
@@ -674,141 +538,24 @@ Proof.
   apply cmul_least. intros x y Hx Hy. apply cmul_sound; [apply Hc,Hx|apply Hd,Hy].
 Qed.
 
-Lemma rmem_same_mod R x y : x mod modulus=y mod modulus -> rmem R x -> rmem R y.
-Proof. destruct R; cbn; congruence. Qed.
-
-Lemma residue_elements_rmem R z : rmem (RSet (residue_elements R)) z <-> rmem R z.
-Proof.
-  change (In (z mod modulus) (residue_elements R) <-> rmem R z).
-  rewrite residue_elements_spec,rmem_mod.
-  pose proof (Z.mod_pos_bound z modulus modulus_positive). tauto.
-Qed.
-
-Lemma residue_elements_mono R S : residues_le R S -> incl (residue_elements R) (residue_elements S).
-Proof.
-  intros H z Hz. apply residue_elements_spec in Hz. apply residue_elements_spec.
-  destruct Hz as [Hb Hm]. split;[exact Hb|apply H,Hm].
-Qed.
-
-Lemma rbinary_preimage op R S z : rmem (rbinary op R S) z ->
-  exists x y, rmem R x /\ rmem S y /\ z mod modulus=op x y mod modulus.
-Proof.
-  rewrite rbinary_spec. intros [x [y [Hx [Hy He]]]].
-  apply residue_elements_spec in Hx,Hy. exists x,y. tauto.
-Qed.
-
-Lemma rbinary_mono op R R' S S' :
-  residues_le R R' -> residues_le S S' -> residues_le (rbinary op R S) (rbinary op R' S').
-Proof.
-  intros HR HS z Hz. apply rbinary_spec in Hz. apply rbinary_spec.
-  destruct Hz as [x [y [Hx [Hy He]]]]. exists x,y. split.
-  - apply (residue_elements_mono HR),Hx.
-  - split; [apply (residue_elements_mono HS),Hy|exact He].
-Qed.
-
-Lemma rneg_preimage R z : rmem (runary Z.opp R) z -> rmem R (-z).
-Proof.
-  destruct R as [|xs]; [tauto|]. cbn [runary rmem]. intro H.
-  apply in_map_iff in H. destruct H as [x [He Hx]].
-  apply residue_elements_spec in Hx. destruct Hx as [Hbound Hmem].
-  change (In ((0-z) mod modulus) xs).
-  rewrite <- Zminus_mod_idemp_r, <- He.
-  change (In ((0-(0-x) mod modulus) mod modulus) xs).
-  rewrite Zminus_mod_idemp_r.
-  replace (0-(0-x)) with x by ring. exact Hmem.
-Qed.
-
-Lemma rneg_mono R S : residues_le R S -> residues_le (runary Z.opp R) (runary Z.opp S).
-Proof.
-  intros H z Hz. replace z with (-(-z)) by ring.
-  apply rneg_sound,H,rneg_preimage,Hz.
-Qed.
-
-Lemma residue_elements_sound R z : In z (residue_elements R) -> rmem R z.
-Proof. intro H. apply residue_elements_spec in H. exact (proj2 H). Qed.
-
-Lemma radd_preimage R S z : rmem (radd R S) z ->
-  exists x y, rmem R x /\ rmem S y /\ z mod modulus=(x+y) mod modulus.
-Proof.
-  destruct R as [|xs],S as [|ys]; cbn [radd].
-  - intros _. exists z,0. repeat split; try exact I. now rewrite Z.add_0_r.
-  - destruct (residue_elements (RSet ys)) as [|k ks] eqn:Hks; [contradiction|].
-    intros _. assert (Hk : rmem (RSet ys) k).
-    { apply residue_elements_sound. rewrite Hks. left;reflexivity. }
-    exists (z-k),k. repeat split; try assumption; try exact I. f_equal. ring.
-  - destruct (residue_elements (RSet xs)) as [|k ks] eqn:Hks; [contradiction|].
-    intros _. assert (Hk : rmem (RSet xs) k).
-    { apply residue_elements_sound. rewrite Hks. left;reflexivity. }
-    exists k,(z-k). repeat split; try assumption; try exact I. f_equal. ring.
-  - apply rbinary_preimage.
-Qed.
-
-Lemma radd_mono R R' S S' :
-  residues_le R R' -> residues_le S S' -> residues_le (radd R S) (radd R' S').
-Proof.
-  intros HR HS z Hz. apply radd_preimage in Hz. destruct Hz as [x [y [Hx [Hy He]]]].
-  eapply rmem_same_mod; [symmetry;exact He|]. apply radd_sound; [apply HR,Hx|apply HS,Hy].
-Qed.
-
-Lemma rscale_all_preimage xs z : rmem (rscale_all xs) z ->
-  exists x y, rmem (RSet xs) x /\ z mod modulus=(x*y) mod modulus.
-Proof.
-  unfold rscale_all. destruct (residue_elements (RSet xs)) as [|k ks] eqn:Hks; [contradiction|].
-  assert (Hk : rmem (RSet xs) k).
-  { apply residue_elements_sound. rewrite Hks. left;reflexivity. }
-  destruct ks as [|k' ks].
-  - destruct (Z.eqb_spec k 0) as [->|Hk0].
-    + cbn [rmem]. intros [He|[]]. exists 0,0. split; [exact Hk|]. symmetry;exact He.
-    + destruct (Z.eqb_spec (Z.gcd k modulus) 1) as [Hunit|Hnonunit].
-      * intros _. destruct (Z.gcd_bezout k modulus 1 Hunit) as [u [v Huv]].
-        exists k,(u*z). split; [exact Hk|].
-        replace (k*(u*z)) with ((u*k)*z) by ring.
-        replace (u*k) with (1-v*modulus) by lia.
-        replace ((1-v*modulus)*z) with (z+(-v*z)*modulus) by ring.
-        rewrite Z.mod_add by (pose proof modulus_positive;lia). reflexivity.
-      * intro H. apply rbinary_preimage in H. destruct H as [x [y [Hx [_ He]]]].
-        exists x,y. split; [|exact He]. rewrite <- Hks in Hx. apply residue_elements_rmem,Hx.
-  - intro H. apply rbinary_preimage in H. destruct H as [x [y [Hx [_ He]]]].
-    exists x,y. split; [|exact He]. rewrite <- Hks in Hx. apply residue_elements_rmem,Hx.
-Qed.
-
-Lemma rmul_preimage R S z : rmem (rmul R S) z ->
-  exists x y, rmem R x /\ rmem S y /\ z mod modulus=(x*y) mod modulus.
-Proof.
-  destruct R as [|xs],S as [|ys]; cbn [rmul].
-  - intros _. exists z,1. repeat split; try exact I. now rewrite Z.mul_1_r.
-  - intro H. apply rscale_all_preimage in H. destruct H as [x [y [Hx He]]].
-    exists y,x. repeat split; try assumption; try exact I. now rewrite Z.mul_comm.
-  - intro H. apply rscale_all_preimage in H. destruct H as [x [y [Hx He]]].
-    exists x,y. repeat split; assumption || exact I.
-  - apply rbinary_preimage.
-Qed.
-
-Lemma rmul_mono R R' S S' :
-  residues_le R R' -> residues_le S S' -> residues_le (rmul R S) (rmul R' S').
-Proof.
-  intros HR HS z Hz. apply rmul_preimage in Hz. destruct Hz as [x [y [Hx [Hy He]]]].
-  eapply rmem_same_mod; [symmetry;exact He|]. apply rmul_sound; [apply HR,Hx|apply HS,Hy].
-Qed.
-
 Lemma scalar_le_smem a b : scalar_le a b -> forall z, smem a z -> smem b z.
 Proof. intros [Hi Hc] z [Hz Hm]. split; [apply Hi,Hz|apply Hc,Hm]. Qed.
 
 Lemma scalar_le_refl a : scalar_le a a. Proof. split;intros z Hz;exact Hz. Qed.
 
-Lemma fvalue_le_refl a : fvalue_le a a. Proof. split;[intros z Hz;exact Hz|apply scalar_le_refl]. Qed.
+Lemma fvalue_le_refl a : fvalue_le a a. Proof. split;[apply residues_le_refl|apply scalar_le_refl]. Qed.
 
 Lemma fvalue_le_vmem a b : fvalue_le a b -> forall z, vmem a z -> vmem b z.
-Proof. intros [Hr Hs] z [Hz Hm]. split; [apply Hr,Hz|eapply scalar_le_smem;eauto]. Qed.
+Proof. intros [Hr Hs] z [Hz Hm]. split; [eapply residues_le_sound; eauto|eapply scalar_le_smem;eauto]. Qed.
 
 Lemma fscalar_le_top a : scalar_le a stop.
 Proof. split;intros z Hz;[split;exact I|apply ctop_sound]. Qed.
 
 Lemma fvalue_le_top a : fvalue_le a vtop.
-Proof. split;[intros z Hz;exact I|apply fscalar_le_top]. Qed.
+Proof. split;[apply residues_le_top|apply fscalar_le_top]. Qed.
 
 Lemma fvalue_bottom_le a : fvalue_le vbottom a.
-Proof. split;[intros z []|split;intros z []]. Qed.
+Proof. split;[apply residues_bottom_le|split;intros z []]. Qed.
 
 Lemma sadd_mono a a' b b' : scalar_le a a' -> scalar_le b b' -> scalar_le (sadd a b) (sadd a' b').
 Proof. intros [Hi Hc] [Hj Hd]. split; [apply iadd_mono|apply cadd_mono];assumption. Qed.
@@ -833,7 +580,7 @@ Proof. intros [Hr Hs]. split; [apply rneg_mono|apply sneg_mono];assumption. Qed.
 
 Lemma vscale_mono k a b : fvalue_le a b -> fvalue_le (vscale k a) (vscale k b).
 Proof.
-  intros [Hr Hs]. split; [apply rmul_mono;[intros z Hz;exact Hz|exact Hr]|apply sscale_mono,Hs].
+  intros [Hr Hs]. split; [apply rmul_mono;[apply residues_le_refl|exact Hr]|apply sscale_mono,Hs].
 Qed.
 
 Lemma iemptyb_spec i : iemptyb i=true <-> interval_le i IEmpty.
@@ -852,17 +599,6 @@ Proof.
   - split; [discriminate|]. intro H. exfalso. apply (H r). exists 0. ring.
 Qed.
 
-Lemma remptyb_spec R : remptyb R=true <-> residues_le R (RSet []).
-Proof.
-  destruct R as [|xs]; cbn [remptyb].
-  - split; [discriminate|]. intro H. exfalso. exact (H 0 I).
-  - destruct (residue_elements (RSet xs)) as [|k ks] eqn:He.
-    + split; [|reflexivity]. intros _ z Hz.
-      pose proof (residue_elements_member (RSet xs) z Hz) as H. rewrite He in H. contradiction.
-    + split; [discriminate|]. intro H. exfalso. apply (H k),residue_elements_sound.
-      rewrite He. left;reflexivity.
-Qed.
-
 Lemma sbottomb_spec s : sbottomb s=true <-> scalar_le s sbottom.
 Proof.
   unfold sbottomb. rewrite Bool.andb_true_iff,iemptyb_spec,cemptyb_spec. reflexivity.
@@ -875,21 +611,7 @@ Lemma scalar_le_trans a b c : scalar_le a b -> scalar_le b c -> scalar_le a c.
 Proof. intros [Hi Hc] [Hj Hd]. split;intros z Hz;[apply Hj,Hi,Hz|apply Hd,Hc,Hz]. Qed.
 
 Lemma fvalue_le_trans a b c : fvalue_le a b -> fvalue_le b c -> fvalue_le a c.
-Proof. intros [Hr Hs] [Ht Hu]. split; [intros z Hz;apply Ht,Hr,Hz|eapply scalar_le_trans;eauto]. Qed.
-
-Theorem radd_exact R S z : rmem (radd R S) z <->
-  exists x y, rmem R x /\ rmem S y /\ z mod modulus=(x+y) mod modulus.
-Proof.
-  split;[apply radd_preimage|]. intros [x [y [Hx [Hy He]]]].
-  eapply rmem_same_mod;[symmetry;exact He|apply radd_sound;assumption].
-Qed.
-
-Theorem rmul_exact R S z : rmem (rmul R S) z <->
-  exists x y, rmem R x /\ rmem S y /\ z mod modulus=(x*y) mod modulus.
-Proof.
-  split;[apply rmul_preimage|]. intros [x [y [Hx [Hy He]]]].
-  eapply rmem_same_mod;[symmetry;exact He|apply rmul_sound;assumption].
-Qed.
+Proof. intros [Hr Hs] [Ht Hu]. split; [eapply residues_le_trans;eauto|eapply scalar_le_trans;eauto]. Qed.
 
 Lemma align_lower_bounds d r l : 0 < d -> l <= align_lower d r l < l+d.
 Proof. intro Hd. unfold align_lower. pose proof (Z.mod_pos_bound (r-l) d Hd). lia. Qed.
@@ -935,29 +657,25 @@ Qed.
 Lemma bool_value_sound (b : bool) : vmem bool_value (if b then 1 else 0).
 Proof.
   destruct b; split.
-  - change (In 1 [0;1]). right;left;reflexivity.
+  - apply rset_sound. right;left;reflexivity.
   - split; [change (0<=1 /\ 1<=1);lia|apply ctop_sound].
-  - change (In 0 [0;1]). left;reflexivity.
+  - apply rset_sound. left;reflexivity.
   - split; [change (0<=0 /\ 0<=1);lia|apply ctop_sound].
 Qed.
 
 Lemma bool_value_const_le (b : bool) : fvalue_le (vconst (if b then 1 else 0)) bool_value.
 Proof.
   destruct b; split.
-  - intros z Hz. change (In (z mod modulus) [1]) in Hz.
-    change (In (z mod modulus) [0;1]). cbn [In] in Hz |- *. tauto.
+  - apply rconst_le_set; cbn; auto.
   - split.
     + intros z Hz. apply iconst_exact in Hz. subst z. cbn. lia.
     + intros z _. apply ctop_sound.
-  - intros z Hz. change (In (z mod modulus) [0]) in Hz.
-    change (In (z mod modulus) [0;1]). cbn [In] in Hz |- *. tauto.
+  - apply rconst_le_set; cbn; auto.
   - split.
     + intros z Hz. apply iconst_exact in Hz. subst z. cbn. lia.
     + intros z _. apply ctop_sound.
 Qed.
 
-Lemma rconst_exact k z : rmem (rconst k) z <-> z mod modulus=k mod modulus.
-Proof. cbn [rmem rconst]. split;[intros [H|[]];symmetry;exact H|intro H;left;symmetry;exact H]. Qed.
 Lemma cadd_zero_left c z : cmem (cadd (cconst 0) c) z <-> cmem c z.
 Proof.
   destruct c as [|d r];[reflexivity|]. cbn [cadd cconst].
