@@ -217,6 +217,26 @@ $\langle d,r\bmod d\rangle$로 정규화한다.
 가 성립한다. 곱셈, 부호 반전과 상수배도 마찬가지이다.
 
 \section*{3. 식 평가와 메모리 연산자}
+\paragraph{식의 약어.}
+Project~1과 같이 전개 함수 $\mathcal D$를 식의 모든 부분식에 재귀적으로 적용한다.
+기존 구문의 원자는 그대로 두고, 기존 연산자는 하위식만 전개한다.
+$e_i=\mathcal D(E_i)$라 쓰면 새 표기는
+\[
+\begin{aligned}
+ \mathcal D(E_1-E_2)&=e_1+(-e_2),&
+ \mathcal D(E_1\le E_2)&=e_1<(e_2+1),\\
+ \mathcal D(E_1>E_2)&=e_2<e_1,&
+ \mathcal D(E_1\ge E_2)&=e_2<(e_1+1),\\
+ \mathcal D(E_1=E_2)&=(e_1<(e_2+1))\times(e_2<(e_1+1)),&
+ \mathcal D(E_1\mathrel{\mathtt{<>}}E_2)&=(e_1<e_2)+(e_2<e_1)
+\end{aligned}
+\]
+로 전개한다. 예를 들어 $(x=y)+1$은 $((x<(y+1))\times(y<(x+1)))+1$이 된다.
+확장된 식은 $\val E^\sharp(a)=\val{\mathcal D(E)}^\sharp(a)$로 평가한다.
+즉, affine 정규화와 구조에 따른 평가에 앞서 모든 약어를 전개하므로,
+별도의 요약 연산자나 안전성 증명은 필요하지 않다.
+피연산자가 현재 메모리에서 단일값을 가지면 동등 및 부등 비교의 구체 결과는 $0/1$이다.
+
 \paragraph{식의 요약 평가.}
 $m\vdash E\Downarrow v$는 메모리 $m$에서 식 $E$가 정수 $v$로 평가될 수
 있다는 뜻이다. 비결정적 입력은 모든 정수로 평가될 수 있다.

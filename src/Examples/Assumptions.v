@@ -26,6 +26,14 @@ Print Assumptions next_valid.
 Print Assumptions nextTrue_valid.
 Print Assumptions nextFalse_valid.
 Print Assumptions step_points.
+Print Assumptions eval_sub.
+Print Assumptions eval_le.
+Print Assumptions eval_gt.
+Print Assumptions eval_ge.
+Print Assumptions eval_eq.
+Print Assumptions eval_neq.
+Print Assumptions nested_sugar_guard.
+Print Assumptions inequality_copies_input.
 Print Assumptions Reach_finite.
 Print Assumptions Reach_kleene.
 Print Assumptions Reach_points.
@@ -151,6 +159,8 @@ Print Assumptions comparison_congruence_boundary.
 Print Assumptions comparison_empty_or_unknown.
 Print Assumptions comparison_recursive_fallback.
 Print Assumptions comparison_impossible_branches.
+Print Assumptions nested_sugar_comparisons.
+Print Assumptions nested_sugar_arithmetic.
 
 (* Synchronization with the current mathematical write-up. *)
 Print Assumptions cnorm_spec.

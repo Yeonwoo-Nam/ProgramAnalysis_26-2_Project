@@ -1,5 +1,6 @@
 From DAnalyzer.Language Require Export ControlFlow.
 Require Export DAnalyzer.Foundations.Fixpoint.
+From Stdlib Require Import Lia.
 Import ListNotations.
 Set Implicit Arguments.
 Open Scope Z_scope.
@@ -128,6 +129,54 @@ Proof. split; [intros H; inversion H; reflexivity| intros ->; constructor]. Qed.
 Lemma read_independent m u v :
   eval M m ERead u /\ eval M m ERead v /\ eval M m (EAdd ERead ERead) (u + v).
 Proof. repeat split; constructor; constructor. Qed.
+
+(* Evaluation rules for the derived expressions. For equality and inequality
+   these reuse the same operand derivations at each copied occurrence; other
+   choices remain possible when an operand contains ERead. *)
+Lemma eval_sub m a b u v :
+  eval M m a u -> eval M m b v -> eval M m (ESub a b) (u - v).
+Proof.
+  intros Ha Hb. unfold ESub. change (eval M m (EAdd a (ENeg b)) (u + -v)).
+  constructor; [exact Ha|now constructor].
+Qed.
+Lemma eval_le m a b u v :
+  eval M m a u -> eval M m b v ->
+  eval M m (ELe a b) (if Z.leb u v then 1 else 0).
+Proof.
+  intros Ha Hb. unfold ELe.
+  replace (if Z.leb u v then 1 else 0) with (if Z.ltb u (v + 1) then 1 else 0).
+  - apply EvalLt with (u := u) (v := v + 1); [exact Ha|].
+    constructor; [exact Hb|constructor].
+  - destruct (Z.leb_spec u v), (Z.ltb_spec u (v + 1)); lia.
+Qed.
+Lemma eval_gt m a b u v :
+  eval M m a u -> eval M m b v ->
+  eval M m (EGt a b) (if Z.ltb v u then 1 else 0).
+Proof. intros Ha Hb. unfold EGt. now constructor. Qed.
+Lemma eval_ge m a b u v :
+  eval M m a u -> eval M m b v ->
+  eval M m (EGe a b) (if Z.leb v u then 1 else 0).
+Proof. intros Ha Hb. unfold EGe. now apply eval_le. Qed.
+Lemma eval_eq m a b u v :
+  eval M m a u -> eval M m b v ->
+  eval M m (EEq a b) (if Z.eqb u v then 1 else 0).
+Proof.
+  intros Ha Hb. unfold EEq.
+  replace (if Z.eqb u v then 1 else 0) with
+    ((if Z.leb u v then 1 else 0) * (if Z.leb v u then 1 else 0)).
+  - constructor; now apply eval_le.
+  - destruct (Z.eqb_spec u v), (Z.leb_spec u v), (Z.leb_spec v u); simpl; lia.
+Qed.
+Lemma eval_neq m a b u v :
+  eval M m a u -> eval M m b v ->
+  eval M m (ENeq a b) (if Z.eqb u v then 0 else 1).
+Proof.
+  intros Ha Hb. unfold ENeq.
+  replace (if Z.eqb u v then 0 else 1) with
+    ((if Z.ltb u v then 1 else 0) + (if Z.ltb v u then 1 else 0)).
+  - constructor; now constructor.
+  - destruct (Z.eqb_spec u v), (Z.ltb_spec u v), (Z.ltb_spec v u); simpl; lia.
+Qed.
 End EvaluationLemmas.
 
 Section TransferLemmas.

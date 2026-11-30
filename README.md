@@ -57,6 +57,17 @@ use those abstractions. The assumptions audit reports these dependencies
 explicitly. No proof is admitted, and no finite-height or widening assumption
 is required.
 
+Expressions provide `ESub`, `EEq`, `ENeq`, `ELe`, `EGt`, and `EGe` as
+abbreviations for the core arithmetic and `<` expressions. Scoped notation
+supports `+`, `*`, unary `-`, `<`, and all six derived operators, for example
+`(EVar X <= EInt 3)%expr`. Abbreviations can occur at any depth, as in
+`((EVar X - EInt 1) >= (EVar X - EInt 1))%expr`, and their results can be used
+in arithmetic. Equality expands to `(a <= b) * (b <= a)`;
+inequality (`<>`) expands to `(a < b) + (b < a)`. These have the usual `0`/`1`
+meaning when each operand has a unique value in the current memory, including
+all expressions without `ERead`. Both expansions duplicate their operands:
+copied reads are independent, and `<>` can then also return `2`.
+
 Project 2 follows the write-up in five modules under `src/Watermark/`.
 `make audit` checks these modules and the examples with `Print Assumptions`
 and `coqchk`.
@@ -65,8 +76,9 @@ and `coqchk`.
 
 | Part | Declaration | File and line |
 | --- | --- | --- |
-| Program syntax | `Program` | [src/Language/Syntax.v:41](src/Language/Syntax.v#L41) |
-| Exercise 1: collecting semantics | `Reach` | [src/Language/Semantics.v:94](src/Language/Semantics.v#L94) |
+| Program syntax | `Program` | [src/Language/Syntax.v:69](src/Language/Syntax.v#L69) |
+| Expression sugar | `ESub`, `EEq`, `ENeq`, `ELe`, `EGt`, `EGe` | [src/Language/Syntax.v:15](src/Language/Syntax.v#L15) |
+| Exercise 1: collecting semantics | `Reach` | [src/Language/Semantics.v:95](src/Language/Semantics.v#L95) |
 | Exercise 1: abstract semantics | `Reach_sharp` | [src/Abstract/Transition.v:114](src/Abstract/Transition.v#L114) |
 | Exercise 1: soundness theorem | `reachability_sound` | [src/Abstract/TransitionSound.v:68](src/Abstract/TransitionSound.v#L68) |
 | Exercise 2: collecting interpreter | `outputs` | [src/Language/Interpreter.v:42](src/Language/Interpreter.v#L42) |

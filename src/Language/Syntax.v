@@ -10,6 +10,34 @@ Inductive expr :=
 | ENeg (a : expr) | ELt (a b : expr)
 | EVar (x : Var) | EDeref (x : Var) | EAddr (x : Var) | ERead.
 
+(* Derived expressions expand into the core syntax. Integers are unbounded,
+   so [a <= b] can be written [a < b + 1]. *)
+Definition ESub (a b : expr) : expr := EAdd a (ENeg b).
+Definition ELe (a b : expr) : expr := ELt a (EAdd b (EInt 1)).
+Definition EGt (a b : expr) : expr := ELt b a.
+Definition EGe (a b : expr) : expr := ELe b a.
+Definition EEq (a b : expr) : expr := EMul (ELe a b) (ELe b a).
+Definition ENeq (a b : expr) : expr := EAdd (ELt a b) (ELt b a).
+
+(* Equality and inequality duplicate their operands. Their usual 0/1 meaning
+   requires each operand to have a unique value in the current memory (in
+   particular, expressions without ERead). Every copied ERead is independent;
+   ENeq can then also return 2. These are textual abbreviations, without sharing
+   or short-circuiting. *)
+Declare Scope expr_scope.
+Delimit Scope expr_scope with expr.
+Bind Scope expr_scope with expr.
+Infix "+" := EAdd : expr_scope.
+Infix "*" := EMul : expr_scope.
+Notation "- a" := (ENeg a) : expr_scope.
+Infix "-" := ESub : expr_scope.
+Infix "<" := ELt : expr_scope.
+Infix "<=" := ELe : expr_scope.
+Infix ">" := EGt : expr_scope.
+Infix ">=" := EGe : expr_scope.
+Infix "=" := EEq : expr_scope.
+Infix "<>" := ENeq : expr_scope.
+
 Inductive cmd :=
 | CAssign (l : nat) (x : Var) (e : expr)
 | CStore (l : nat) (x : Var) (e : expr)

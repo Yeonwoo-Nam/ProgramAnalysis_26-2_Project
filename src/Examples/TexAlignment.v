@@ -189,6 +189,23 @@ Example comparison_impossible_branches :
     (ELt (EVar X) (EAdd (EVar X) (EInt 1))) false finite_top = water_bottom.
 Proof. vm_compute. split;reflexivity. Qed.
 
+(* Derived expressions also normalize and evaluate inside other expressions. *)
+Example nested_sugar_comparisons :
+  map (eval_expr example_memory test_vars finite_top)
+    [((EVar X - EInt 1) <= EVar X)%expr;
+     ((EVar X - EInt 1) > EVar X)%expr;
+     ((EVar X - EInt 1) >= (EVar X - EInt 1))%expr;
+     ((EVar X - EInt 1) = EVar X)%expr;
+     ((EVar X - EInt 1) <> EVar X)%expr] =
+  map vconst [1; 0; 1; 0; 1].
+Proof. vm_compute. reflexivity. Qed.
+
+Example nested_sugar_arithmetic :
+  eval_expr example_memory test_vars finite_top
+    (((EVar X = EVar X) + (EVar X <> EVar X)) * (EInt 7 - EInt 3))%expr =
+  vconst 4.
+Proof. vm_compute. reflexivity. Qed.
+
 Definition finite_bottom_state := FState (fun _ => RSet []) (fun _ => sbottom).
 Example bottom_representation_assignment :
   assign_op example_memory test_vars X (EInt 7) finite_bottom_state = water_bottom.

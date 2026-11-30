@@ -47,6 +47,26 @@ Proof. change (@eval example_memory m (ELt (ENeg (EMul (EInt 2) (EInt 3))) (EInt
   (if Z.ltb (- (2 * 3)) 0 then 1 else 0)). repeat constructor. Qed.
 Example arbitrary_input_sum m n : @eval example_memory m (EAdd ERead ERead) n.
 Proof. replace n with (n + 0)%Z by lia. repeat constructor. Qed.
+
+(* Sugar is an expression at every depth; the scopes preserve arithmetic
+   precedence inside a comparison. *)
+Example nested_sugar_guard m :
+  eval example_memory m ((EInt 8 - EInt 3 * EInt 2) > EInt (-1))%expr 1.
+Proof.
+  apply eval_gt with (u := 2) (v := -1); [|constructor].
+  apply eval_sub with (u := 8) (v := 6); [constructor|].
+  change (eval example_memory m (EMul (EInt 3) (EInt 2)) (3 * 2)%Z).
+  repeat constructor.
+Qed.
+Example inequality_copies_input m :
+  eval example_memory m (ERead <> EInt 0)%expr 2.
+Proof.
+  change (eval example_memory m
+    (EAdd (ELt ERead (EInt 0)) (ELt (EInt 0) ERead)) (1 + 1)%Z).
+  constructor.
+  - apply EvalLt with (u := -1) (v := 0); constructor.
+  - apply EvalLt with (u := 0) (v := 1); constructor.
+Qed.
 Example input_guard_both m :
   @assume example_memory ERead true (fun m' => m' = m) m /\
   @assume example_memory ERead false (fun m' => m' = m) m.

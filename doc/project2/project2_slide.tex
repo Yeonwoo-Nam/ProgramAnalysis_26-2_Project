@@ -1,6 +1,6 @@
 % Source: project2_solution.tex
 % Build: latexmk -cd -pdf project2_slide.tex
-% The outline lists slide 5 twice; both topics are retained (17 frames total).
+% The original outline lists slide 5 twice; both topics are retained.
 \documentclass[aspectratio=169,11pt]{beamer}
 \usepackage[utf8]{inputenc}
 \usepackage{kotex}
@@ -282,6 +282,34 @@ $C=\langle d,r\rangle$, $D=\langle e,s\rangle$에 대해 다음과 같이 정의
 
 \section{요약 연산자}
 
+% Expression sugar: recursive expansion at every expression position.
+\begin{frame}{식의 syntactic sugar: 부분식에서도 전개}
+\small\compact
+전개 함수 $\mathcal D$는 모든 하위식에 재귀적으로 적용한다.
+$e_i=\mathcal D(E_i)$라 쓰면,
+\[
+\begin{aligned}
+ \mathcal D(E_1-E_2)&=e_1+(-e_2),&
+ \mathcal D(E_1\le E_2)&=e_1<(e_2+1),\\
+ \mathcal D(E_1>E_2)&=e_2<e_1,&
+ \mathcal D(E_1\ge E_2)&=e_2<(e_1+1),\\
+ \mathcal D(E_1=E_2)&=(e_1<(e_2+1))\times(e_2<(e_1+1)),&
+ \mathcal D(E_1\mathrel{\mathtt{<>}}E_2)&=(e_1<e_2)+(e_2<e_1).
+\end{aligned}
+\]
+\begin{block}{비교 결과도 다른 식의 피연산자로 사용}
+\[
+ \mathcal D((x=y)+1)=((x<(y+1))\times(y<(x+1)))+1.
+\]
+정규화와 요약 평가에 앞서 전개한다:
+$\val E^\sharp(a)=\val{\mathcal D(E)}^\sharp(a)$.
+\end{block}
+\footnotesize
+단일값 피연산자에서 동등 및 부등 비교의 구체 결과는 $0/1$이다.
+두 전개는 피연산자를 복제하므로, 복제된 $\readInt$는 독립적으로 평가되며
+\texttt{<>}는 $2$도 반환할 수 있다.
+\end{frame}
+
 % 9. Expression evaluation: normalization.
 \begin{frame}{식의 요약 평가 1: affine 정규화}
 \small\compact
@@ -316,7 +344,7 @@ $\eta_a(u_i)$는 다음 슬라이드의 규칙으로 구한 원자의 요약이�
 \begin{frame}{식의 요약 평가 2: 그 밖의 계산}
 \small\compact
 전체 식을 정규화할 수 없으면 구조에 따라 평가하되, 각 부분식에서도 정규화를 시도한다.
-$v_i^\sharp=\val{E_i}^\sharp(a)$로 쓴다.
+$v_i^\sharp=\val{E_i}^\sharp(a)$, $d^\sharp=\val{E_1-E_2}^\sharp(a)$로 쓴다.
 \medskip
 \begin{columns}[T,onlytextwidth]
 \begin{column}{.48\textwidth}
@@ -328,7 +356,7 @@ $v_i^\sharp=\val{E_i}^\sharp(a)$로 쓴다.
  \val{E_1+E_2}^\sharp(a)&=v_1^\sharp+^\sharp v_2^\sharp,\\
  \val{E_1E_2}^\sharp(a)&=v_1^\sharp\times^\sharp v_2^\sharp,\\
  \val{-E_1}^\sharp(a)&=-^\sharp v_1^\sharp,\\
- \val{E_1<E_2}^\sharp(a)&=(\{0,1\},([0,1],\top_C)),\\
+ \val{E_1<E_2}^\sharp(a)&=\operatorname{cmp}(d^\sharp),\\
  \val{\readInt}^\sharp(a)&=\top_V.
 \end{align*}
 \end{column}
@@ -364,8 +392,32 @@ $s=\sigma(\kappa(x))$라 할 때,
 $\readInt-\readInt$를 $0$으로 소거하지 않는다.
 \end{frame}
 
+% Expression evaluation: compare the normalized difference with zero.
+\begin{frame}{식의 요약 평가 3: 비교식}
+\small\compact
+비교식의 차이를 정규화하여 $d^\sharp=\val{E_1-E_2}^\sharp(a)=(R_D,(I_D,C_D))$를 구한다.
+\[
+ s_-=(I_D\sqcap_I[-\infty,-1],C_D),\qquad
+ s_+=(I_D\sqcap_I[0,+\infty],C_D).
+\]
+$\sigma$는 interval과 congruence의 교집합이 비었는지 판별한다.
+\[
+ \val{E_1<E_2}^\sharp(a)=\operatorname{cmp}(d^\sharp)=
+ \begin{cases}
+  \bot_V&\sigma(s_-)=\bot\ \land\ \sigma(s_+)=\bot,\\
+  \widehat1&\sigma(s_-)\ne\bot\ \land\ \sigma(s_+)=\bot,\\
+  \widehat0&\sigma(s_-)=\bot\ \land\ \sigma(s_+)\ne\bot,\\
+  (\{0,1\},([0,1],\top_C))&\text{그 밖의 경우}.
+ \end{cases}
+\]
+\begin{block}{약어가 포함된 비교식도 같은 규칙으로 평가}
+$x\le x$는 $x<x+1$로 전개되고, 차이가 $-1$이므로 $\widehat1$로 평가된다.
+따라서 $(x=x)+(x\mathrel{\mathtt{<>}}x)$도 $\widehat1$로 평가할 수 있다.
+\end{block}
+\end{frame}
+
 % 11. Expression evaluation: soundness lemma statement.
-\begin{frame}{식의 요약 평가 3: 안전성 명제}
+\begin{frame}{식의 요약 평가 4: 안전성 명제}
 \compact
 \begin{block}{식 평가의 안전성}
 모든 요약 메모리 $a$, 실제 메모리 $m$, 식 $E$, 정수 $v$에 대해
