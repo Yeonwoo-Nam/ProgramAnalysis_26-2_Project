@@ -11,7 +11,7 @@ The production path is `-analyze` → `Verified_bridge.analyze` → extracted
 `Soundness.analyze`. All abstract interpretation decisions are Gallina code:
 AST validation, CFG construction, numeric operations, tagged cells and pointers,
 conditional sum/difference relations, filters, queued iteration, widening,
-independent invariant checking, stabilizing interval narrowing, and candidate enumeration.
+independent invariant checking, stabilizing interval/residue narrowing, and candidate enumeration.
 The handwritten OCaml bridge only converts data and presents results.
 
 ### Rocq source and extraction boundary
@@ -83,27 +83,28 @@ and pair comparisons, nonzero guards, interval/congruence alignment, bounded
 residue reduction, safe backward addition/subtraction/negation/scaling, and
 separate dereference alias branches. Guard inversion skips arithmetic for which
 the abstract no-overflow check fails. A final inclusion check protects filter
-reductiveness. Optional interval narrowing runs to stabilization without a round
+reductiveness. Optional interval/residue narrowing runs to stabilization without a round
 budget. Its direct reachable-state coverage proof does not require a runtime
 invariant acceptance test.
 
 ### Soundness-preserving tuning controls
 
-Two analysis controls are exposed at runtime; four further tuning choices are
+Four analysis controls are exposed at runtime; three further tuning choices are
 currently defined in Gallina source. These controls trade precision and
 computation cost while preserving soundness. Coarser settings can produce more
 `MAYBE` results while keeping reported absence sound.
 
 | Control | Current default | Access | Effect and soundness conditions |
 | --- | --- | --- | --- |
-| Widening delay | `3` | CLI: `-widen-delay N` | Allows N updates per point before widening. Any finite, nonnegative N is sound; larger delays permit more joins before precision is lost through widening. |
-| Narrowing | On | CLI: `-no-narrow` disables it; `-narrow` enables it | Runs interval narrowing to stabilization, potentially recovering precision at additional cost. Reachable-state coverage is proved with narrowing either enabled or disabled. |
-| Residue widening limit | `32` distinct residues per modulus | Source: `Scalar.residue_widen_limit` | A deduplicated union above the limit becomes `RAll`, independently in each component. Any nonnegative limit is sound; smaller limits saturate sooner, while larger limits retain more residue information. Ordinary joins are unchanged. |
+| Widening delay | `3` | CLI: `-widen-delay N` | Allows N updates per point before interval/product widening. Residue acceleration also waits for this phase. Any finite, nonnegative N is sound. |
+| Narrowing | On | CLI: `-no-narrow` disables it; `-narrow` enables it | Runs interval and residue narrowing to stabilization, potentially recovering precision at additional cost. Residue intersections do not apply the widening ceiling. Reachable-state coverage is proved in either mode. |
+| Residue widening limit | `32` distinct residues per modulus | CLI: `-residue-limit N` | Caps a growing component only on detected dependency cycles. Acyclic finite unions and stable components are preserved. Any nonnegative limit is sound; ceilings above 2389 have the same size effect as 2389. |
+| Cyclic residue growth delay | `2` | CLI: `-residue-delay N` | After N prior residue-growing cyclic updates at a destination, further growth widens to `RAll` when widening is active, even below the size ceiling. Any finite, nonnegative N is sound. |
 | Residue arithmetic product cap | `4096` input pairs | Source: `Scalar.capped_operation` | When the estimated residue Cartesian product exceeds the cap, return `RAll` for that component. Any nonnegative cap is sound; changing it trades enumeration work against precision. |
 | Finite reduction span | `256` | Source: `Scalar.project_finite` | Enumerates intervals satisfying `u-l <= 256`, including at most 257 integer values, to refine residues. Any nonnegative span is sound; smaller spans skip more reductions, while larger spans allow enumeration over wider intervals. |
 | Interval widening thresholds | Word bounds, `0`, `122`, `123`, `124`, and source literals with their neighbors | Source: `Solver.thresholds` | Any finite threshold list preserves soundness and stabilization. More thresholds permit more intermediate widening stages; an empty list gives widening directly to infinite endpoints when bounds expand. |
 
-The three numeric source constants and residue operations are in
+The two remaining numeric source constants and residue operations are in
 [`Scalar.v`](../../src/Project3/Executable/Scalar.v); interval threshold generation
 is in [`Solver.v`](../../src/Project3/Executable/Solver.v). Changing a source
 setting requires rechecking the Rocq proofs and regenerating extraction; it is
@@ -173,12 +174,31 @@ moduli, missing residues, undefined flags, and missing pointer targets.
 [`WideningLaws.v`](../../src/Project3/Executable/WideningLaws.v) proves progress
 of the actual threshold/product widening: `state_widen_decreases` and
 `widening_stabilizes` require no runtime rank test or solver fallback.
-Residue widening canonicalizes the union and replaces each component containing
-more than 32 distinct residues with `RAll`, independently for moduli 109 and
-2389. Interval/congruence components remain available. Ordinary joins retain
-all residues. `cap_residue_set_sound` proves coverage, `cap_residue_set_bounded`
-proves the retained size bound, and `residue_widen_progress` extends the rank
-proof to the cardinality-threshold operator.
+Residue widening is selected dynamically for each contribution. The worklist
+records causal ancestors of changed source states and detects a cycle when the
+destination occurs in the source's dependency history (including self edges).
+Only residue-growing cyclic contributions increment the destination's growth
+counter. This recognizes cycles through ordinary control flow and `goto`. Histories are
+persistent point-key sets. A cheap scan disables tracking when every direct CFG
+edge increases its label and there is no `goto`, avoiding history maintenance on
+ordinary straight-line paths. For programs containing a `goto`, tracking remains
+active; an acyclic jump alone does not constitute dynamic cycle evidence.
+
+Outside detected cycles, residue widening is ordinary canonical union, with no
+size cutoff. On cyclic contributions, `-residue-limit` supplies the size ceiling.
+After `-residue-delay` previous residue-growing cyclic updates, the effective
+ceiling becomes zero. The operator applies a ceiling only to components that
+actually grow; stable components retain their precision. Interval/product
+widening still starts after `-widen-delay` total updates at the point. These
+settings therefore control both when acceleration starts and how much repeated
+residue growth it tolerates.
+
+`widen_residue_set_sound` proves coverage for uncapped and capped choices.
+`residue_widen_progress` and `state_widen_decreases` hold for every selected
+ceiling, including no ceiling. The solver's rank proof therefore allows its
+policy to change at each update. Soundness and stabilization do not depend on
+the accuracy of the cycle heuristic: the metadata affects precision and cost,
+while both operator choices are proved safe. Narrowing remains enabled by default.
 `DomainLaws.v` and `DomainClosure.v` establish the representation/order laws
 and preservation hypotheses used by those proofs.
 
@@ -196,27 +216,56 @@ valid input can return `Unknown`. There is no `InvariantRejected` constructor.
 
 ### Narrowing to stabilization
 
-Narrowing is enabled by default. `-no-narrow` disables `Narrowing.narrow`, and
+Narrowing is enabled by default. `-no-narrow` disables `NarrowingWorklist.narrow`, and
 `-narrow` explicitly enables it; neither takes a numeric round argument. Standard
 interval narrowing fills infinite endpoints from incoming contributions and
 keeps finite endpoints fixed; normalization may produce bottom. The operator
-also narrows interval coordinates in the sum/difference descriptors. Congruence,
-residue, location and undefinedness components remain fixed. Points with no
-incoming abstract state disappear. The operator satisfies the semantic sandwich
-law and is reductive in the executable inclusion order.
+also narrows interval coordinates in the sum/difference descriptors. Each residue
+component independently takes the exact semantic intersection with its incoming
+set: `RAll` can become finite, and finite sets can shrink. When `RAll` becomes
+finite, duplicate and out-of-range entries are removed. The widening ceiling
+does not apply during descent, so narrowing can recover more than 32 residues.
+Congruence, location and undefinedness components remain fixed. Points with no
+incoming abstract state disappear. `narrow_residue_set_spec` proves the exact
+intersection law; the combined operator satisfies the semantic sandwich law
+and is reductive in the executable inclusion order.
 
 Each present point contributes one unit of structural potential; each nonempty
-interval contributes one plus its number of infinite endpoints. Potential is
-summed over the original finite support. `narrow_invariant_decreases` proves
-that every step which fails the stabilization test strictly decreases this
-potential. `narrow_stabilizes` proves that the returned map and its next narrowing
-step include each other. The measure and support proofs are erased by extraction. Finite support key
-lists are constructed once and passed through the loop; no potential is computed
-at runtime and these lists do not impose an iteration allowance.
+interval contributes one plus its number of infinite endpoints. For residues
+modulo M, `RAll` contributes M+1 and a finite set contributes its distinct-entry
+count. A strict residue refinement therefore decreases a natural-number
+potential: `RAll` becomes a set of at most M elements, or a finite set loses an
+element. `residue_narrowing_stabilizes` proves this descent well-founded.
+The combined potential is summed over the original finite support.
 
-`incoming_sound`, `narrowing_step_sound`, and `narrow_sound` prove reachable-state
-coverage directly for every descending step. This avoids assuming monotonicity
-of all precision heuristics. The optional narrowed map is **not claimed to satisfy
+[`NarrowingWorklist.v`](../../src/Project3/Executable/NarrowingWorklist.v) implements
+the production descending worklist. It starts with all stored points, builds a
+predecessor index once, and recomputes a point's incoming state from all of its
+predecessors. A changed point requeues its static dependents, including
+possible computed-goto targets. Conditional and goto predecessors evaluate only
+the filters that contribute to the requested target. Pending keys are deduplicated.
+Stable points keep their original memory, and aligned cell/pair maps detect changes without
+rebuilding the entire invariant or running a global inclusion check.
+`narrow_state_idempotent` proves that reusing the same incoming state cannot
+refine a point again, so it needs revisiting only when a dependency changes.
+
+`narrowing_order_wf` proves a lexicographic order combining structural potential
+and queue length well-founded. A changed point strictly decreases the potential;
+a stable pop shortens the queue. `narrow_work_loop_empty` proves queue exhaustion,
+and `narrow_stabilizes` proves mutual inclusion with the reference full-map
+narrowing step. The queue invariant records which local checks remain valid;
+changing a source invalidates its dependents without assuming monotonicity of
+the precision heuristics. The full-sweep operator and its proofs remain in
+`Narrowing.v` as a specification and regression reference.
+
+The measure and support proofs are erased by extraction. Finite support key
+lists are constructed once; no potential is computed at runtime and these lists
+do not impose an iteration allowance.
+
+`incoming_at_exact`, `indexed_incoming_exact`, `update_point_sound`, and
+`narrow_sound` prove reachable-state coverage directly for every local descending
+update. This avoids assuming monotonicity of all precision heuristics.
+The optional narrowed map is **not claimed to satisfy
 the one-step inductiveness checker**; `analyze_widening_inductive` gives that
 stronger property for the ascending result. `analyze_checked_sound` establishes
 reachable-state coverage in either mode, and `analyze_absence_sound` retains the
@@ -233,19 +282,29 @@ All these public proofs print `Closed under the global context`.
   scaling, congruence endpoint alignment, mixed tags, and multi-alias reads.
 - Residue widening at exactly 32 and above 32 distinct values, deduplication
   before counting, independent modulus saturation, and absorbing `RAll`.
+- Two acyclic 20-alternative branches merge to 40 retained residues with a
+  residue ceiling of 1 and immediate interval widening, including an acyclic
+  variant containing a `goto`.
+- A slowly growing loop widens before reaching 32 residues, preserves an
+  unrelated singleton, and performs fewer updates than a patient configuration.
+- Narrowing recovers 100 loop-head residues after `RAll`, exceeding the widening
+  ceiling of 32, excludes residue 123, and retains every reachable value 0–99.
+- An explicit `goto` cycle stabilizes and satisfies the invariant checker.
 - Both a loop to 100 and a loop to 1,000,000 stabilize in fewer than 100 updates;
   the latter retains a possible watermark. Trace coverage crosses the saturation
   threshold with narrowing both enabled and disabled.
 - Narrowing descent and stabilization, duplicate-label rejection, and both word profiles.
-- Recovery of a finite bound through nine copies from a deliberately coarse
-  inductive map; three sweeps are insufficient, while unbounded narrowing
-  recovers the final bound and reaches an inclusion fixpoint.
+- Recovery of a finite bound and singleton residues through nine copies from a
+  deliberately coarse inductive map with 16-element residue sets; three sweeps
+  are insufficient, while worklist narrowing recovers both and reaches an inclusion fixpoint.
+- Local incoming states retain both alternatives of a branch join. Computed-goto
+  propagation from a coarse map also reaches the full-map narrowing fixpoint.
 - Inclusion of all observed concrete trace states with narrowing both off and on,
   checking initialized/undefined cells, locations, numeric values, and every
   stored pair constraint. Traces include pointers, alias joins, nested repeat,
   computed goto, faults, repeated reads, and integer wrapping.
 
-[`tests/test_watercheck.py`](../../tests/test_watercheck.py) passes **504** CLI
+[`tests/test_watercheck.py`](../../tests/test_watercheck.py) passes **508** CLI
 and differential checks. Of these, 480 compare the unchanged skeleton interpreter
 with the extracted, proved concrete oracle: all nine binary operations on all
 pairs from seven boundary values, unary operations, normal/ghost goto targets,
@@ -267,28 +326,28 @@ Project12 source files and compares the regenerated OCaml hashes.
 [`benchmark_results.json`](benchmark_results.json) stores all raw runs and medians.
 Reproduce with `make watercheck-benchmark`. Five fresh native processes per case
 and setting ran on a Linux x86-64 Intel i9-12900KF machine with about 32 GB RAM.
-Settings: 63-bit source integers, no analysis step limit, widening delay 3, residue widening
-limit 32 distinct values per modulus, residue product cap 4096, bounded reduction
-interval width at most 256. The table uses narrowing
-off (`-no-narrow`) to show the ascending baseline; the CLI now enables narrowing
-by default. Both modes are measured in the JSON. Times are milliseconds; RSS is per-process peak KiB
+Settings: 63-bit source integers, no analysis step limit, widening delay 3, cyclic residue
+size ceiling 32, cyclic residue growth delay 2, residue product cap 4096, bounded reduction
+interval width at most 256. The table uses the default mode with narrowing
+enabled. Both modes are measured in the JSON. Times are milliseconds; RSS is per-process peak KiB
 from GNU time and includes the OCaml runtime.
 
-| Case | Variables / points | Solver ms | Checker ms | Classification ms | Peak RSS KiB | Candidates |
+| Case | Variables / points | Solver ms | Narrowing ms | Classification ms | Peak RSS KiB | Candidates |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| Example 1 | 3 / 10 | 0.118 | 0.146 | 0.010 | 5700 | 0 |
-| Example 2 | 3 / 14 | 0.915 | 1.004 | 0.083 | 6116 | 0 |
-| Example 3 | 2 / 10 | 3.450 | 1.277 | 0.038 | 7440 | 12 |
-| Example 4 | 7 / 28 | 5.767 | 4.366 | 0.526 | 7404 | 4 |
-| 200 increments, one variable | 1 / 402 | 3.515 | 1.065 | 0.042 | 7524 | 0 |
-| 20 initialized variables | 20 / 40 | 3.476 | 12.462 | 1.512 | 8568 | 0 |
-| Ten input-dependent branch joins | 11 / 42 | 8.434 | 7.476 | 0.354 | 7896 | 166 |
-| Pointer join/store/load | 5 / 10 | 0.563 | 0.906 | 0.064 | 6292 | 12 |
-| Bounded loop to 100 | 1 / 6 | 32.313 | 0.754 | 0.001 | 7648 | 0 |
-| Dense computed goto | 4 / 12 | 1.435 | 1.286 | 0.031 | 7540 | 3 |
+| Example 1 | 3 / 10 | 0.333 | 0.460 | 0.029 | 6168 | 0 |
+| Example 2 | 3 / 14 | 0.826 | 1.053 | 0.083 | 6908 | 0 |
+| Example 3 | 2 / 10 | 2.731 | 0.730 | 0.008 | 7448 | 12 |
+| Example 4 | 7 / 28 | 4.293 | 2.316 | 0.311 | 7488 | 4 |
+| 200 increments, one variable | 1 / 402 | 4.325 | 2.174 | 0.043 | 7700 | 0 |
+| 20 initialized variables | 20 / 40 | 2.851 | 5.590 | 1.501 | 9456 | 0 |
+| Ten input-dependent branch joins | 11 / 42 | 6.846 | 6.516 | 0.365 | 8232 | 166 |
+| Pointer join/store/load | 5 / 10 | 0.389 | 0.757 | 0.017 | 7460 | 12 |
+| Bounded loop to 100 | 1 / 6 | 4.622 | 4.350 | 0.002 | 7404 | 0 |
+| Dense computed goto | 4 / 12 | 2.733 | 1.601 | 0.079 | 7452 | 3 |
+| Two acyclic 20-value branches | 1 / 80 | 2.543 | 1.946 | 0.012 | 7444 | 0 |
 
-Parsing medians are 0.017–0.352 ms in these runs. AST conversion/CFG preparation,
-narrowing, whole-pipeline allocation in words, collection counts,
+Parsing medians are 0.020–0.333 ms in these runs. AST conversion/CFG preparation,
+whole-pipeline allocation in words, collection counts,
 reachable points, stored descriptors, updates, and widening counts are separate
 fields in the JSON. Worklist-pop counts, peak queue length, per-filter counters,
 and residue cardinality histograms are not instrumented in this baseline.
@@ -296,28 +355,44 @@ Timing noise is material, including solver timing differences between the
 separately launched narrowing settings; the data does not establish
 performance parity with a handwritten analyzer using this same domain.
 
-With the residue widening limit set to 32, the loop performs 69 updates and 60
-widening applications. Before this change it performed 203 updates and 194
-widening applications: intervals widened quickly, but residue sets grew one
-value at a time. The measured solver median with narrowing off falls from 134.429 ms
-to 32.313 ms, about 4.2 times faster. Whole-pipeline allocation
-falls from 31.3 million to 8.9 million OCaml words. Filtering can still recover
-finite residues from interval bounds, and the result continues to exclude 123.
-The 20-variable case allocates about 15.4 million words, reflecting the domain's
-quadratic relational cost despite much smaller peak live memory.
+The adaptive defaults reduce the bounded loop to 12 updates and
+3 interval/product widening calls. The previous size-only policy with limit 32
+needed 69 updates and 60 calls; before residue acceleration it needed 203 updates
+and 194 calls. The current `-no-narrow` solver median is 3.545 ms.
+Whole-pipeline allocation without narrowing falls from the historical size-only
+policy's 8.9 million to 0.6 million OCaml words. The result continues to exclude 123.
 
-Narrowing to stabilization preserves every candidate count in this suite.
-Its median cost is about 1.8 ms in example 3, 2.6 ms in example 4,
-0.8 ms in the bounded loop, and 25.2 ms in the 20-variable case.
+The new acyclic case joins two groups of 20 values and retains all 40 residues.
+Its interval/product widening counter does not count residue saturations: that
+operator can still be called at acyclic merges while the residue choice is
+uncapped. A separate regression uses ceiling 1 and widening delay 0 to check this
+preservation explicitly, including a version with an acyclic `goto`. The extra
+dependency metadata uses shared map sets, and forward CFGs without `goto` skip
+tracking entirely. Worklist timing still includes policy and graph-scan overhead.
+
+Interval/residue narrowing to stabilization preserves every candidate count in
+this suite. Its median cost is about 0.7 ms in example 3, 2.3 ms in example 4,
+4.4 ms in the bounded loop, and 5.6 ms in the 20-variable case.
 Candidate counts alone do not prove equality of the abstract maps. Narrowing
 is enabled by default; `-no-narrow` selects the cheaper ascending baseline.
-The separate coarse-map regression demonstrates actual bound recovery across
-more than three sweeps.
+The bounded loop recovers 100 residues after widening to `RAll`, although its
+interval already excluded the watermark before narrowing. The separate coarse-map
+regression demonstrates bound and residue recovery across more than three sweeps.
 
-The `check_ms` phase is an independently timed diagnostic on the ascending
-result. The production `analyze` no longer invokes that checker: its success is
-proved by `solve_correct`. Summing all benchmark phase timings therefore includes
-an extra checker cost which ordinary CLI analysis does not pay.
+Replacing full sweeps with the indexed worklist and aligned local change checks
+reduces narrowing from 24.582 to 5.590 ms in the 20-variable case (about 4.4 times
+faster), 6.598 to 2.316 ms in example 4, 10.999 to 6.516 ms in the branch case,
+and 5.809 to 4.350 ms in the bounded loop. Whole-pipeline allocation in the
+20-variable case falls from 39.2 million to 20.1 million words. The speedup is
+not uniform: 200 increments rises from 1.485 to 2.174 ms, and dense computed goto
+from 0.507 to 1.601 ms. Small cases pay worklist/index setup and local scheduling
+costs; a predecessor shared by several targets can be evaluated separately for
+each target. These are separate benchmark runs, with the timing noise noted above.
+
+The raw JSON retains `check_ms`, an independently timed diagnostic on the
+ascending result, which is omitted from this table. The production `analyze`
+does not invoke that checker: its success is proved by `solve_correct`.
+Whole-process RSS and allocation measurements still include the diagnostic.
 
 ## Precision and representation limits
 
@@ -413,7 +488,7 @@ AI-assisted implementation was checked as follows:
 | Skeleton semantic model and word operations | `make audit`; boundary arithmetic and control-flow differential tests | Kernel checks and native comparisons pass. |
 | Finite domain, transfers, F1–F4 filters | Local soundness/reductiveness proofs; `coqchk`; direct filters and trace coverage | Proofs closed under the global context; regressions pass. |
 | Solver, certificate boundary, narrowing | Direct worklist inductiveness and both stabilization proofs; narrowing sandwich/coverage; mutated checker inputs | Valid inputs always return a result; both modes cover reachability. |
-| Extraction and OCaml bridge | `make watercheck-check`; source hashes; generated placeholder scan; 504 CLI/differential checks | Native OCaml 5.3.0 checks pass; no unresolved extraction primitive. |
+| Extraction and OCaml bridge | `make watercheck-check`; source hashes; generated placeholder scan; 508 CLI/differential checks | Native OCaml 5.3.0 checks pass; no unresolved extraction primitive. |
 | Standalone delivery | `make watercheck-package`; unpacked hash/build/runtime checks | Generated OCaml source archive builds without Rocq. |
 | Efficiency and classification | `make watercheck-benchmark`; supplied examples and documented synthetic cases | Raw measurements recorded; precision/performance limits above. |
 

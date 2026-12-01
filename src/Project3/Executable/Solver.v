@@ -24,10 +24,35 @@ Record work := Work {
   counts : PMap.t N;
   waiting : queue;
   updates : N;
-  widenings : N
+  widenings : N;
+  ancestry : PMap.t (PMap.t unit);
+  residue_growths : PMap.t N
 }.
 
 Definition count_at cs p := match PMap.find (point_key p) cs with Some n => n | None => 0%N end.
+
+Record residue_policy := ResiduePolicy {
+  residue_ceiling : nat; residue_delay : N; track_cycles : bool
+}.
+Definition default_residue_policy := ResiduePolicy residue_widen_limit 2%N true.
+Definition ancestors_at s p := match PMap.find (point_key p) (ancestry s) with
+| Some ps => ps | None => PMap.empty unit end.
+Definition cyclic_contribution s source target :=
+  point_eqb target source || PMap.mem (point_key target) (ancestors_at s source).
+Definition extend_ancestry (old inherited : PMap.t unit) :=
+  if PMap.is_empty old then inherited else
+  PMap.fold (fun k _ result => PMap.add k tt result) inherited old.
+Definition has_residue_growth (old fresh : state) := match old,fresh with
+| Some a,Some b => existsb (fun binding =>
+    negb(rleb (vr(numbers(snd binding))) (vr(numbers(get(env a)(fst binding)))))) (SMap.elements(env b))
+| None,Some _ => true | _,None => false end.
+Definition residue_limit_at cfg s source target :=
+  if track_cycles cfg && cyclic_contribution s source target then
+    Some (if N.leb (residue_delay cfg) (count_at (residue_growths s) target)
+      then 0%nat else residue_ceiling cfg)
+  else None.
+Definition rewait s q := Work (current s) (counts s) q (updates s) (widenings s)
+  (ancestry s) (residue_growths s).
 
 Fixpoint expression_thresholds e := match e with
 | Lit n => [n-1;n;n+1]
@@ -45,6 +70,15 @@ Definition thresholds w (c : code) := nodup Z.eq_dec
 Definition instruction_targets i := match i with
 | ISet _ _ q | IWrite _ _ q | INop q => [q]
 | ITest _ p q => [p;q] | IJump _ => [] end.
+
+(* A forward CFG without jumps cannot contain a cycle. This cheap fast path
+   avoids maintaining dependency histories for ordinary straight-line code. *)
+Definition backward_target source target := match source,target with
+| Normal p,Normal q | Normal p,Ghost q | Ghost p,Normal q | Ghost p,Ghost q => Z.leb q p
+| _,_ => false end.
+Definition possible_cycles (c : code) := existsb (fun binding =>
+  match snd binding with IJump _ => true | instruction =>
+    existsb (backward_target (fst binding)) (instruction_targets instruction) end) c.
 Definition solver_points c := nodup point_eq_dec
   (points c ++ flat_map (fun binding => instruction_targets (snd binding)) c).
 
@@ -59,21 +93,28 @@ Definition work_order ts vars ps delay a b :=
     (work_rank ts vars ps delay a,queue_length(waiting a))
     (work_rank ts vars ps delay b,queue_length(waiting b)).
 
-Definition contribute ts (vars : list string) ps (delay : N) (s : work) (contribution : point*state) :=
+Definition contribute ts (vars : list string) ps (delay : N) cfg source (s : work) (contribution : point*state) :=
   let '(p,a):=contribution in
   if in_dec point_eq_dec p ps then
   let old:=lookup_state (current s) p in
   if Memory.leb a old then s else
   let n:=count_at (counts s) p in
   let widening:=N.leb delay n in
-  let next:=if widening then Memory.widen_with ts old a else Memory.join old a in
+  let next:=if widening then Memory.widen_with (residue_limit_at cfg s source p) ts old a else Memory.join old a in
   Work (put (current s) p next) (PMap.add (point_key p) (N.succ n) (counts s))
     (enqueue p (waiting s)) (N.succ (updates s))
     (if widening then N.succ (widenings s) else widenings s)
+    (if track_cycles cfg then PMap.add (point_key p)
+      (extend_ancestry (ancestors_at s p) (PMap.add (point_key source) tt (ancestors_at s source))) (ancestry s)
+      else ancestry s)
+    (if track_cycles cfg then PMap.add (point_key p)
+      (if cyclic_contribution s source p && has_residue_growth old a
+       then N.succ(count_at(residue_growths s)p) else count_at(residue_growths s)p) (residue_growths s)
+      else residue_growths s)
   else s.
 
-Definition process w c ts vars ps delay p s :=
-  fold_left (contribute ts vars ps delay) (successors w c p (lookup_state (current s) p)) s.
+Definition process w c ts vars ps delay cfg p s :=
+  fold_left (contribute ts vars ps delay cfg p) (successors w c p (lookup_state (current s) p)) s.
 
 (* Termination lemmas are needed by the executable well-founded recursion. *)
 
@@ -124,8 +165,8 @@ Proof.
     [rewrite lookup_put_same;exact Ha|rewrite lookup_put_other by assumption;apply Hi].
 Qed.
 
-Lemma contribute_valid ts vars ps delay s contribution : work_valid vars s ->
-  state_valid vars (snd contribution) -> work_valid vars (contribute ts vars ps delay s contribution).
+Lemma contribute_valid ts vars ps delay cfg source s contribution : work_valid vars s ->
+  state_valid vars (snd contribution) -> work_valid vars (contribute ts vars ps delay cfg source s contribution).
 Proof.
   destruct contribution as [p a];intros Hs Ha;unfold contribute.
   destruct (in_dec point_eq_dec p ps);[|exact Hs]. destruct (Memory.leb a _) eqn:Hle;[exact Hs|].
@@ -133,31 +174,31 @@ Proof.
   destruct (N.leb delay _);[apply state_widen_valid|apply state_join_valid];[apply Hs|exact Ha|apply Hs|exact Ha].
 Qed.
 
-Lemma fold_contribute_valid ts vars ps delay xs s : work_valid vars s ->
+Lemma fold_contribute_valid ts vars ps delay cfg source xs s : work_valid vars s ->
   (forall contribution, In contribution xs -> state_valid vars (snd contribution)) ->
-  work_valid vars (fold_left (contribute ts vars ps delay) xs s).
+  work_valid vars (fold_left (contribute ts vars ps delay cfg source) xs s).
 Proof.
   revert s;induction xs as [|a xs IH];intros s Hs Hxs;[exact Hs|].
   cbn [fold_left];apply IH;[apply contribute_valid;[exact Hs|apply Hxs;left;reflexivity]|].
   intros b Hb;apply Hxs;right;exact Hb.
 Qed.
 
-Lemma process_valid w c ts vars ps delay p s : code_scoped c vars -> work_valid vars s ->
-  work_valid vars (process w c ts vars ps delay p s).
+Lemma process_valid w c ts vars ps delay cfg p s : code_scoped c vars -> work_valid vars s ->
+  work_valid vars (process w c ts vars ps delay cfg p s).
 Proof.
   intros Hcode Hs;unfold process;apply fold_contribute_valid;[exact Hs|].
   intros [q b] Hb;cbn [snd];eapply successors_valid;[exact Hcode|apply Hs|exact Hb].
 Qed.
 
-Lemma local_rank_progress ts vars delay n old a : state_valid vars old -> state_valid vars a ->
+Lemma local_rank_progress limit ts vars delay n old a : state_valid vars old -> state_valid vars a ->
   Memory.leb a old=false ->
   rank_lt (local_rank ts vars delay (N.succ n)
-    (if N.leb delay n then Memory.widen_with ts old a else Memory.join old a))
+    (if N.leb delay n then Memory.widen_with limit ts old a else Memory.join old a))
     (local_rank ts vars delay n old).
 Proof.
   intros Hold Ha Hnot;unfold local_rank;destruct (N.leb delay n) eqn:Hdelay.
   - apply N.leb_le in Hdelay.
-    pose proof (@state_widen_decreases ts vars old a Hold Ha Hnot) as Hr.
+    pose proof (@state_widen_decreases limit ts vars old a Hold Ha Hnot) as Hr.
     apply rank_lt_spec in Hr;rewrite !memory_rank_head in Hr.
     apply rank_lt_spec;cbn [fst snd].
     assert (N.sub delay n=0)%N by lia.
@@ -165,9 +206,9 @@ Proof.
   - apply N.leb_gt in Hdelay;apply rank_lt_spec;cbn [fst snd];left;lia.
 Qed.
 
-Lemma contribute_progress ts vars ps delay s contribution : work_valid vars s ->
+Lemma contribute_progress ts vars ps delay cfg source s contribution : work_valid vars s ->
   state_valid vars (snd contribution) ->
-  let next:=contribute ts vars ps delay s contribution in
+  let next:=contribute ts vars ps delay cfg source s contribution in
   next=s \/ rank_lt (work_rank ts vars ps delay next) (work_rank ts vars ps delay s).
 Proof.
   destruct contribution as [p a];intros Hs Ha;unfold contribute.
@@ -178,27 +219,27 @@ Proof.
   - intros q Hne;cbn [current counts];rewrite lookup_put_other,count_add_other by assumption;reflexivity.
 Qed.
 
-Lemma fold_contribute_progress ts vars ps delay xs s : work_valid vars s ->
+Lemma fold_contribute_progress ts vars ps delay cfg source xs s : work_valid vars s ->
   (forall contribution, In contribution xs -> state_valid vars (snd contribution)) ->
-  fold_left (contribute ts vars ps delay) xs s=s \/
-  rank_lt (work_rank ts vars ps delay (fold_left (contribute ts vars ps delay) xs s))
+  fold_left (contribute ts vars ps delay cfg source) xs s=s \/
+  rank_lt (work_rank ts vars ps delay (fold_left (contribute ts vars ps delay cfg source) xs s))
     (work_rank ts vars ps delay s).
 Proof.
   revert s;induction xs as [|x xs IH];intros s Hs Hxs;[left;reflexivity|].
   assert (Hx:state_valid vars (snd x)) by (apply Hxs;left;reflexivity).
   assert (Htail:forall y, In y xs -> state_valid vars (snd y)) by (intros y Hy;apply Hxs;right;exact Hy).
-  cbn [fold_left]. destruct (IH (contribute ts vars ps delay s x)
-    (@contribute_valid ts vars ps delay s x Hs Hx) Htail) as [Heq|Hlt];
-    destruct (@contribute_progress ts vars ps delay s x Hs Hx) as [Hsame|Hstep].
+  cbn [fold_left]. destruct (IH (contribute ts vars ps delay cfg source s x)
+    (@contribute_valid ts vars ps delay cfg source s x Hs Hx) Htail) as [Heq|Hlt];
+    destruct (@contribute_progress ts vars ps delay cfg source s x Hs Hx) as [Hsame|Hstep].
   - left;congruence.
   - right;now rewrite Heq.
   - right;rewrite Hsame in Hlt |- *;exact Hlt.
   - right;eapply rank_lt_trans;eassumption.
 Qed.
 
-Lemma process_progress w c ts vars ps delay p s : code_scoped c vars -> work_valid vars s ->
-  process w c ts vars ps delay p s=s \/
-  rank_lt (work_rank ts vars ps delay (process w c ts vars ps delay p s)) (work_rank ts vars ps delay s).
+Lemma process_progress w c ts vars ps delay cfg p s : code_scoped c vars -> work_valid vars s ->
+  process w c ts vars ps delay cfg p s=s \/
+  rank_lt (work_rank ts vars ps delay (process w c ts vars ps delay cfg p s)) (work_rank ts vars ps delay s).
 Proof.
   intros Hcode Hs;unfold process;apply fold_contribute_progress;[exact Hs|].
   intros [q b] Hb;cbn [snd];eapply successors_valid;[exact Hcode|apply Hs|exact Hb].
@@ -221,14 +262,14 @@ Proof.
   apply wf_slexprod;[apply rank_lt_wf|apply lt_wf].
 Qed.
 
-Lemma process_decreases w c ts vars ps delay s p q : code_scoped c vars -> work_valid vars s ->
+Lemma process_decreases w c ts vars ps delay cfg s p q : code_scoped c vars -> work_valid vars s ->
   dequeue (waiting s)=Some(p,q) ->
   work_order ts vars ps delay
-    (process w c ts vars ps delay p (Work (current s) (counts s) q (updates s) (widenings s))) s.
+    (process w c ts vars ps delay cfg p (rewait s q)) s.
 Proof.
   intros Hcode Hvalid Hpop.
-  destruct (@process_progress w c ts vars ps delay p
-    (Work (current s) (counts s) q (updates s) (widenings s)) Hcode Hvalid) as [Heq|Hlt].
+  destruct (@process_progress w c ts vars ps delay cfg p
+    (rewait s q) Hcode Hvalid) as [Heq|Hlt].
   - rewrite Heq;unfold work_order;cbn [waiting];apply right_slex;eapply dequeue_shortens;exact Hpop.
   - unfold work_order;apply left_slex;exact Hlt.
 Qed.
@@ -243,23 +284,24 @@ Proof.
   apply work_order_wf.
 Qed.
 
-Definition process_valid_work w c ts vars ps delay (Hcode : code_scoped c vars)
+Definition process_valid_work w c ts vars ps delay cfg (Hcode : code_scoped c vars)
   (s : valid_work vars) p q : valid_work vars :=
-  exist _ (process w c ts vars ps delay p
-    (Work (current(proj1_sig s)) (counts(proj1_sig s)) q (updates(proj1_sig s)) (widenings(proj1_sig s))))
-    (@process_valid w c ts vars ps delay p
-      (Work (current(proj1_sig s)) (counts(proj1_sig s)) q (updates(proj1_sig s)) (widenings(proj1_sig s)))
+  exist _ (process w c ts vars ps delay cfg p
+    (rewait (proj1_sig s) q))
+    (@process_valid w c ts vars ps delay cfg p
+      (rewait (proj1_sig s) q)
       Hcode (proj2_sig s)).
 
 Section Iteration.
 Variable (w : Z) (c : code) (ts : list Z) (vars : list string) (ps : list point) (delay : N).
+Variable (cfg : residue_policy).
 Variable Hcode : code_scoped c vars.
 
 Program Fixpoint solve_loop (s : valid_work vars)
   {wf (valid_work_order ts vars ps delay) s} : valid_work vars :=
   match dequeue (waiting (proj1_sig s)) with
   | None => s
-  | Some (p,q) => solve_loop (process_valid_work w ts ps delay Hcode s p q)
+  | Some (p,q) => solve_loop (process_valid_work w ts ps delay cfg Hcode s p q)
   end.
 Next Obligation.
   unfold valid_work_order,process_valid_work;cbn [proj1_sig];apply process_decreases;
@@ -269,11 +311,12 @@ Next Obligation. apply valid_work_order_wf. Qed.
 
 End Iteration.
 
-Definition solve w c delay vars (Hcode : code_scoped c vars) s (Hs : work_valid vars s) : work :=
-  proj1_sig (solve_loop w (thresholds w c) (solver_points c) delay Hcode (exist _ s Hs)).
+Definition solve w c delay cfg vars (Hcode : code_scoped c vars) s (Hs : work_valid vars s) : work :=
+  let cfg:=ResiduePolicy (residue_ceiling cfg) (residue_delay cfg) (track_cycles cfg && possible_cycles c) in
+  proj1_sig (solve_loop w (thresholds w c) (solver_points c) delay cfg Hcode (exist _ s Hs)).
 
 Definition start entry vars := Work (put (PMap.empty abstract_memory) entry (initial vars))
-  (PMap.empty N) (enqueue entry empty_queue) 0%N 0%N.
+  (PMap.empty N) (enqueue entry empty_queue) 0%N 0%N (PMap.empty (PMap.t unit)) (PMap.empty N).
 
 Lemma start_valid entry vars : work_valid vars (start entry vars).
 Proof.
@@ -283,23 +326,23 @@ Qed.
 
 (* Lemmas and theorems. *)
 
-Lemma solve_loop_equation w c ts vars ps delay (Hcode : code_scoped c vars) s :
-  solve_loop w ts ps delay Hcode s =
+Lemma solve_loop_equation w c ts vars ps delay cfg (Hcode : code_scoped c vars) s :
+  solve_loop w ts ps delay cfg Hcode s =
   match dequeue (waiting (proj1_sig s)) with
   | None => s
-  | Some (p,q) => solve_loop w ts ps delay Hcode (process_valid_work w ts ps delay Hcode s p q)
+  | Some (p,q) => solve_loop w ts ps delay cfg Hcode (process_valid_work w ts ps delay cfg Hcode s p q)
   end.
 Proof.
   unfold solve_loop at 1;rewrite fix_sub_eq.
-  - cbn beta zeta;fold (solve_loop w ts ps delay Hcode);cbn [proj1_sig].
+  - cbn beta zeta;fold (solve_loop w ts ps delay cfg Hcode);cbn [proj1_sig].
     destruct (dequeue (waiting (proj1_sig s))) as [[p q]|];reflexivity.
   - intros x f g Hfg;cbn beta zeta.
-    generalize (solve_loop_obligation_1 w ts ps delay Hcode x).
+    generalize (solve_loop_obligation_1 w ts ps delay cfg Hcode x).
     generalize (dequeue (waiting (proj1_sig x)));intros [[p q]|] Hproof;cbn;[apply Hfg|reflexivity].
 Qed.
 
-Theorem solve_loop_stabilizes w c ts vars ps delay (Hcode : code_scoped c vars) s :
-  dequeue (waiting (proj1_sig (solve_loop w ts ps delay Hcode s)))=None.
+Theorem solve_loop_stabilizes w c ts vars ps delay cfg (Hcode : code_scoped c vars) s :
+  dequeue (waiting (proj1_sig (solve_loop w ts ps delay cfg Hcode s)))=None.
 Proof.
   induction s using (well_founded_induction (@valid_work_order_wf ts vars ps delay)).
   rewrite solve_loop_equation;destruct (dequeue (waiting (proj1_sig s))) as [[p q]|] eqn:Hpop.
@@ -308,18 +351,18 @@ Proof.
   - exact Hpop.
 Qed.
 
-Theorem solve_stabilizes w c delay vars (Hcode : code_scoped c vars) (s : work) (Hs : work_valid vars s) :
-  dequeue (waiting (@solve w c delay vars Hcode s Hs))=None.
+Theorem solve_stabilizes w c delay cfg vars (Hcode : code_scoped c vars) (s : work) (Hs : work_valid vars s) :
+  dequeue (waiting (@solve w c delay cfg vars Hcode s Hs))=None.
 Proof. apply solve_loop_stabilizes. Qed.
 
-Theorem solve_valid w c delay vars (Hcode : code_scoped c vars) (s : work) (Hs : work_valid vars s) :
-  work_valid vars (@solve w c delay vars Hcode s Hs).
+Theorem solve_valid w c delay cfg vars (Hcode : code_scoped c vars) (s : work) (Hs : work_valid vars s) :
+  work_valid vars (@solve w c delay cfg vars Hcode s Hs).
 Proof. unfold solve;apply proj2_sig. Qed.
 
-Theorem solve_loop_preserves w c ts vars ps delay (Hcode : code_scoped c vars) (P : work -> Prop) :
+Theorem solve_loop_preserves w c ts vars ps delay cfg (Hcode : code_scoped c vars) (P : work -> Prop) :
   (forall s p q, work_valid vars s -> dequeue (waiting s)=Some(p,q) -> P s ->
-    P (process w c ts vars ps delay p (Work (current s) (counts s) q (updates s) (widenings s)))) ->
-  forall s, P (proj1_sig s) -> P (proj1_sig (solve_loop w ts ps delay Hcode s)).
+    P (process w c ts vars ps delay cfg p (rewait s q))) ->
+  forall s, P (proj1_sig s) -> P (proj1_sig (solve_loop w ts ps delay cfg Hcode s)).
 Proof.
   intros Hstep s;induction s as [s IH] using (well_founded_induction (@valid_work_order_wf ts vars ps delay));intro HP.
   rewrite solve_loop_equation;destruct (dequeue (waiting (proj1_sig s))) as [[p q]|] eqn:Hpop;[|exact HP].

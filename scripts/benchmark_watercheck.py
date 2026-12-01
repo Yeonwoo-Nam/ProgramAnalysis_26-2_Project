@@ -22,9 +22,14 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--repetitions", type=int, default=5)
     parser.add_argument("--output", type=Path, default=ROOT / "doc/project3/benchmark_results.json")
+    parser.add_argument("--widen-delay", type=int, default=3)
+    parser.add_argument("--residue-limit", type=int, default=32)
+    parser.add_argument("--residue-delay", type=int, default=2)
     args = parser.parse_args()
     if args.repetitions < 1:
         parser.error("repetitions must be positive")
+    if min(args.widen_delay, args.residue_limit, args.residue_delay) < 0:
+        parser.error("widening controls must be nonnegative")
     cases = {f"example{i}": (SWITCH / f"examples/{i}.d").read_text() for i in range(1, 5)}
     cases.update({
         "straight200": "x:=0;" + ";".join("x:=x+2" for _ in range(200)),
@@ -35,6 +40,12 @@ def main():
         "bounded_loop100": "x:=0; repeat x:=x+1 while x<100",
         "computed_goto": "target:=readInt; goto target; x:=1; y:=2; z:=3; goto 999",
     })
+    def choices(values):
+        result = f"x:={values[-1]}"
+        for value in reversed(values[:-1]):
+            result = f"(if readInt then x:={value} else {result})"
+        return result
+    cases["acyclic_join40"] = f"if readInt then {choices(list(range(20)))} else {choices(list(range(20,40)))}"
     measurements = []
     with tempfile.TemporaryDirectory(prefix="watercheck-benchmark-") as temp:
         temp = Path(temp)
@@ -46,7 +57,8 @@ def main():
                 for _ in range(args.repetitions):
                     rss_file = temp / "rss"
                     p = subprocess.run(["/usr/bin/time", "-f", "%M", "-o", str(rss_file),
-                                        str(BENCH), "--benchmark", str(source), str(narrow).lower()],
+                                        str(BENCH), "--benchmark", str(source), str(narrow).lower(),
+                                        str(args.widen_delay), str(args.residue_limit), str(args.residue_delay)],
                                        check=True, capture_output=True, text=True, timeout=30)
                     row = json.loads(p.stdout)
                     row["peak_rss_kib"] = int(rss_file.read_text())
@@ -65,8 +77,11 @@ def main():
                     "memory": Path("/proc/meminfo").read_text().splitlines()[0]},
         "ocaml": output(["opam", "exec", f"--switch={SWITCH}", "--", "ocamlc", "-version"]),
         "dune": output(["opam", "exec", f"--switch={SWITCH}", "--", "dune", "--version"]),
-        "settings": {"source_word_bits": 63, "termination": "direct widening rank and structural narrowing potential", "widen_delay": 3,
-                     "residue_widen_limit": 32, "residue_product_cap": 4096, "finite_reduction_width": 256,
+        "settings": {"source_word_bits": 63, "termination": "direct widening rank; narrowing potential and queue length", "widen_delay": args.widen_delay,
+                     "residue_widen_limit": args.residue_limit, "residue_growth_delay": args.residue_delay,
+                     "residue_widening": "dependency cycles; growing components only",
+                     "narrowing": "worklist; interval endpoints and residue intersections",
+                     "residue_product_cap": 4096, "finite_reduction_width": 256,
                      "repetitions": args.repetitions, "timing": "native OCaml; milliseconds; medians",
                      "rss": "KiB; GNU time per process; includes runtime and parser",
                      "allocation": "OCaml words (8 bytes here); whole measured pipeline"},

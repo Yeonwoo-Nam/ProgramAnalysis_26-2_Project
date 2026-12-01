@@ -55,8 +55,9 @@ Delivered implementation choices:
   strings are retained as keys; identifier interning and canonical-pair storage
   are deferred optimizations. There are two scalar descriptors for each ordered
   variable pair, including self-pairs, plus each variable's numeric descriptor.
-- Residue lists are deduplicated. Widening replaces each component above 32
-  distinct residues with `RAll`; ordinary joins preserve all residues. Products
+- Residue lists are deduplicated. Adaptive widening preserves acyclic unions
+  and stable components. On detected dependency cycles, growing components
+  widen using a configurable size ceiling and repeated-growth delay. Products
   above 4096 input pairs conservatively become full residue sets, keeping their
   interval/congruence information.
   Bounded intervals of width at most 256 support finite residue reduction.
@@ -74,7 +75,7 @@ Delivered implementation choices:
 - A well-founded stabilization rank terminates the queued solver without fuel.
   Delayed threshold widening uses source constants and word bounds, with a
   direct proof of strict rank decrease. The worklist result is proved to satisfy
-  the independent checker, which enumerates every CFG point. Interval narrowing
+  the independent checker, which enumerates every CFG point. Interval/residue narrowing
   is proved reductive, preserves reachable states directly, and stabilizes by a
   finite structural measure. Neither phase uses fuel or rejects computed invariants.
 - `make watercheck`, `make watercheck-check`, `make watercheck-benchmark`, and
@@ -250,7 +251,8 @@ Implemented modules:
 | `src/Project3/Executable/Stabilization.v` | Descriptor ranks and well-founded order lemmas. |
 | `src/Project3/Executable/DomainLaws.v`, `WideningLaws.v`, `DomainClosure.v` | Order laws, actual widening progress, and domain/transfer representation preservation. |
 | `src/Project3/Executable/Solver.v`, `SolverCorrect.v` | Worklist iteration with proved stabilization and direct invariant correctness. |
-| `src/Project3/Executable/Narrowing.v` | Interval narrowing, sandwich/descent laws, structural stabilization, and reachable-state coverage. |
+| `src/Project3/Executable/Narrowing.v` | Interval/residue narrowing, sandwich/descent laws, structural stabilization, and reachable-state coverage. |
+| `src/Project3/Executable/NarrowingWorklist.v` | Indexed descending worklist, local change detection, queue invariants, and soundness/stabilization proofs. |
 | `src/Project3/Executable/Check.v` | Boolean program/invariant checks and their soundness proofs. |
 | `src/Project3/Executable/Watermarks.v` | P1/P2 exclusion, candidate enumeration, and result classification. |
 | `src/Project3/Executable/Soundness.v` | Composition from accepted results to concrete reachability and absence theorems. |
@@ -595,9 +597,13 @@ and missing pointer targets. `DomainLaws.v`, `WideningLaws.v`, and
 of finite support and representation validity. `state_widen_decreases` and
 `widening_stabilizes` apply to the unmodified widening operator: there is no
 runtime rank guard, rank-zero shortcut, or solver fallback. Residue widening
-saturates each canonical union above 32 distinct residues to `RAll`, independently
-for each modulus. Ordinary joins retain all residues. Coverage, the cardinality
-bound, and rank progress are proved for this operator.
+uses dependency history to distinguish cyclic contributions from acyclic merges.
+Acyclic residue unions are uncapped. Cyclic growing components use the
+`-residue-limit` ceiling (default 32); after `-residue-delay` prior residue-growing
+cyclic updates (default 2), further growth saturates to `RAll`. Stable components
+are preserved. `-widen-delay` still controls the start of interval/product
+widening. Coverage and rank progress are proved for every dynamically chosen
+residue ceiling, so all settings preserve soundness and stabilization.
 
 `Solver.v` combines remaining widening delay with these ranks, sums them over
 the finite CFG universe, and uses queue length as the final lexicographic
@@ -641,20 +647,30 @@ validation. There is no `InvariantRejected` or convergence-failure constructor.
 invariants or concrete witnesses. Invalid syntax is a CLI error. Conversion
 and deterministic ordering preserve source names and program-point labels.
 
-### 7.4 Proper interval narrowing
+### 7.4 Proper interval and residue narrowing
 
 The narrowing precision phase is enabled by default without a numeric round
 limit. `-no-narrow` disables it; `-narrow` explicitly enables it.
 `Narrowing.v` defines standard interval narrowing: replace an infinite endpoint
 by the corresponding incoming bound; keep a finite endpoint fixed; normalize
 inconsistent intervals to bottom. Apply this to variable numbers and relational
-sum/difference intervals, keeping the other domain coordinates fixed. Drop
-point states with no incoming contribution. The semantic sandwich law and
-executable reductiveness are proved.
+sum/difference intervals. Independently intersect each variable's two residue
+components with their incoming sets. `RAll` can become a finite set, and finite
+sets can lose elements; no widening ceiling applies during narrowing. Filter
+out-of-range entries and deduplicate when `RAll` becomes finite.
+Congruences, locations, and undefinedness remain fixed. Drop point states with
+no incoming contribution. `narrow_residue_set_spec` proves exact semantic
+intersection; the combined semantic sandwich law and executable reductiveness
+are proved.
 
-The incoming map contains initial memory at entry and joins all successor
-contributions computed from the current map. Each narrowing step preserves
-reachable-state coverage directly, using local transfer simulation and the
+The incoming state at a point contains initial memory at entry and joins all
+predecessor contributions computed from the current map. `NarrowingWorklist.v`
+builds a predecessor index once and initially queues all stored points. Changed
+points requeue their static dependents, including computed-goto
+targets. Conditional and goto predecessors evaluate only the filters contributing
+to the requested target. An
+aligned map traversal detects local changes; stable points retain their original
+memory. Each local update preserves reachable-state coverage directly, using local transfer simulation and the
 sandwich law. It does not need a runtime checker guard, and does not assume
 monotonicity of all precision heuristics. The narrowed map is not claimed to
 satisfy the one-step inductiveness checker. `analyze_widening_inductive` proves
@@ -663,15 +679,25 @@ reachable-state coverage with narrowing either enabled or disabled.
 
 Termination follows from a finite structural potential: one for each present
 point, and one plus the number of infinite endpoints for each nonempty interval.
-Sum this over the original finite support. A strict change in the inclusion
-order decreases the potential; otherwise the next step and current map include
-each other and iteration stops. `narrow_invariant_decreases`, `narrow_stabilizes`,
-`narrow_sound`, and `narrow_reductive` prove progress, stabilization, coverage,
-and descent. Support and measure proofs are erased by extraction; finite support key lists are built once, without any runtime potential calculation.
+For each residue component modulo M, add M+1 for `RAll` or the number of distinct
+entries for a finite set. `RAll` can become a set of at most M elements, and any
+strict finite-set refinement removes an element. `residue_narrowing_stabilizes`
+proves this component descent well-founded. Sum the combined potential over
+the original finite support. The worklist uses the lexicographic pair of this
+potential and queue length: a strict local change decreases the first coordinate,
+and a stable pop decreases the second. `narrowing_order_wf`, `narrow_work_loop_empty`,
+`narrow_stabilizes`, `narrow_sound`, and `narrow_reductive` prove well-foundedness,
+queue exhaustion, stabilization, coverage, and descent. A queue invariant tracks
+local stability outside the pending set. The final map is stable under the
+reference full-sweep operator in `Narrowing.v`; production does not execute that
+operator. Support and measure proofs are erased by extraction; finite support
+key lists are built once, without any runtime potential calculation.
 
-Native regressions include a coarse inductive map where a bound must propagate
-through nine copies: three sweeps are insufficient, while the implemented loop
-recovers the bound and stabilizes. Benchmark narrowing off and on separately;
+Native regressions include a coarse inductive map where a bound and singleton
+residues must propagate through nine copies: three sweeps are insufficient,
+while the implemented loop recovers both and stabilizes. A bounded loop also
+recovers 100 residues after `RAll`, exceeding the widening ceiling of 32, while
+retaining all reachable loop-head values. Benchmark narrowing off and on separately;
 extra precision does not guarantee an absence result.
 
 ## 8. Proof contracts

@@ -16,21 +16,21 @@ Definition marked_program := Assign 1 "x" (Lit 123).
 
 (* Lemmas and theorems. *)
 
-Example verified_zero_absence : checked_empty (analyze 63 3 false zero_program)=true.
+Example verified_zero_absence : checked_empty (analyze 63 3 default_residue_policy false zero_program)=true.
 Proof.
   cbn -[solve_loop]. unfold solve.
   repeat (rewrite solve_loop_equation; cbn -[solve_loop]).
   reflexivity.
 Qed.
 
-Example verified_watermark_candidate : checked_nonempty (analyze 63 3 false marked_program)=true.
+Example verified_watermark_candidate : checked_nonempty (analyze 63 3 default_residue_policy false marked_program)=true.
 Proof.
   cbn -[solve_loop]. unfold solve.
   repeat (rewrite solve_loop_equation; cbn -[solve_loop]).
   reflexivity.
 Qed.
 
-Example verified_width_failure : analyze 64 3 false marked_program=Unknown InvalidProgram.
+Example verified_width_failure : analyze 64 3 default_residue_policy false marked_program=Unknown InvalidProgram.
 Proof. vm_compute. reflexivity. Qed.
 
 Example verified_missing_successor_rejected :

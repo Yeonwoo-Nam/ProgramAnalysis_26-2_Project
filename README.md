@@ -86,14 +86,32 @@ P1 means `x mod 260401 = 123`; P2 means two distinct integer variables have
 mathematical sum 123. Analysis includes execution prefixes, including programs
 that later fault; absence does not assert fault freedom or program termination.
 
-`-widen-delay N` delays threshold widening (default 3). Interval narrowing runs
-to stabilization by default. `-no-narrow` disables it; `-narrow` explicitly
-enables it. Neither flag takes a round count.
-`-stats` prints updates, widening count, candidate count, and elapsed time.
-During widening, each modulus component becomes `RAll` when its union contains
-more than **32 distinct residues** (`Scalar.residue_widen_limit`). The limit is
-applied after deduplication, independently for the two moduli. Ordinary joins
-are unchanged; interval and congruence information is retained.
+`-widen-delay N` delays interval/product widening (default 3 updates per point).
+Residue widening is adaptive:
+
+- Acyclic merges retain their finite residue unions, including unions above 32.
+- `-residue-limit N` sets a size ceiling for growing components on detected
+  dependency cycles (default 32 distinct residues per modulus).
+- `-residue-delay N` tolerates N prior residue-growing cyclic updates at a point
+  before further growth widens to `RAll`, even below the size ceiling (default 2).
+- Stable components retain their information, including when another variable
+  causes repeated loop updates. Both residue controls apply when widening begins.
+
+The solver records dependencies between changed source and destination states;
+a contribution which closes such a dependency cycle supplies loop evidence.
+This also handles `goto` cycles. Limits are applied after deduplication,
+independently for the two moduli. All three numeric CLI controls are nonnegative.
+A ceiling above 2389 has the same size effect as 2389; the growth delay still
+applies. Interval/congruence constraints remain available.
+
+Interval and residue narrowing run to stabilization by default. `-no-narrow`
+disables them; `-narrow` explicitly enables them. Neither flag takes a round count. `-stats` prints
+updates, widening count, candidate count, and elapsed time.
+
+```sh
+watercheck/_build/default/bin/main.exe -analyze \
+  -widen-delay 3 -residue-limit 64 -residue-delay 2 program.d
+```
 
 Both analysis phases terminate without fuel or a step limit.
 [`WideningLaws.v`](src/Project3/Executable/WideningLaws.v) proves that the actual
@@ -105,9 +123,17 @@ The solver uses the proved widening directly, without a runtime progress guard
 or an invariant-rejection result.
 
 [`Narrowing.v`](src/Project3/Executable/Narrowing.v) replaces infinite interval
-endpoints with finite incoming bounds, keeping finite endpoints and the other
-domain components fixed. Its structural measure strictly decreases until the
-narrowing step stabilizes modulo inclusion. Reachable-state coverage is proved
+endpoints with incoming bounds, keeps finite endpoints fixed, and intersects
+each residue component with its incoming set. Residue narrowing can recover
+finite sets larger than the widening ceiling: the loop to 100 recovers all 100
+loop-head residues after widening to `RAll`. Congruences, addresses, and
+undefinedness remain fixed.
+[`NarrowingWorklist.v`](src/Project3/Executable/NarrowingWorklist.v) runs this
+operator at individual points, using a predecessor index built once. Changed
+points requeue their dependents; stable points retain their original memory.
+Map alignment detects changes locally without a separate whole-invariant scan.
+A lexicographic measure combines the structural interval/residue potential
+with queue length and proves stabilization modulo inclusion. Reachable-state coverage is proved
 directly through this descent; the narrowed map is not assumed to pass the
 one-step inductiveness checker. No runtime validation/rejection branch is used.
 The concrete test oracle has a separate execution budget because source programs
@@ -152,8 +178,8 @@ make watercheck-benchmark  # build and benchmark the native analyzer
 ```
 
 The benchmark runner requires Linux (`/proc/cpuinfo` and `/proc/meminfo`) and
-GNU time at `/usr/bin/time`. It runs ten cases (the four supplied examples and
-six synthetic programs), each with narrowing off and on, using five
+GNU time at `/usr/bin/time`. It runs eleven cases (the four supplied examples and
+seven synthetic programs, including a 40-alternative acyclic join), each with narrowing off and on, using five
 fresh native processes per setting. It prints progress and overwrites
 [`doc/project3/benchmark_results.json`](doc/project3/benchmark_results.json)
 with raw runs, medians, phase timings, allocation statistics, peak RSS, and
@@ -165,6 +191,7 @@ customize the repetition count and output location with:
 ```sh
 python3 scripts/benchmark_watercheck.py \
   --repetitions 20 \
+  --widen-delay 3 --residue-limit 64 --residue-delay 2 \
   --output /tmp/watercheck-benchmarks.json
 ```
 
@@ -175,9 +202,10 @@ statistics as JSON, run:
 watercheck/_build/default/tests/checks.exe --benchmark path/to/program.d false
 ```
 
-The final argument enables narrowing (`true`) or disables it (`false`). This direct invocation
-produces one measurement; the Python runner adds repetitions, peak RSS, and
-report metadata.
+The boolean enables narrowing (`true`) or disables it (`false`). Append
+`WIDEN_DELAY RESIDUE_LIMIT RESIDUE_DELAY` to override the policy for that run.
+This direct invocation produces one measurement; the Python runner adds
+repetitions, peak RSS, and report metadata.
 
 ## Sources
 
@@ -234,6 +262,8 @@ and their examples with `Print Assumptions` and `coqchk`.
 
 ## Definition and theorem locations
 
+### Projects 1 and 2
+
 | Part | Declaration | File |
 | --- | --- | --- |
 | Program syntax | `Program` | [src/Project12/Language/Syntax.v](src/Project12/Language/Syntax.v) |
@@ -252,4 +282,18 @@ and their examples with `Print Assumptions` and `coqchk`.
 | Project 2: operator soundness | `assign_op_sound`, `store_op_sound`, `assume_op_sound`, `target_op_sound` | [src/Project12/Watermark/OperatorProperty.v](src/Project12/Watermark/OperatorProperty.v) |
 | Project 2: domain instance | `specification_domain` | [src/Project12/Watermark/Domain.v](src/Project12/Watermark/Domain.v) |
 | Project 2: invariant certificate soundness | `checked_invariant_absence` | [src/Project12/Watermark/Domain.v](src/Project12/Watermark/Domain.v) |
+
+### Project 3
+
+| Part | Declaration | File |
 | --- | --- | --- |
+| Concrete semantics and watermark properties | `reachable`, `P1`, `P2` | [Semantics.v](src/Project3/Skeleton/Semantics.v) |
+| Abstract memory and concretization | `abstract_memory`, `gamma` | [Memory.v](src/Project3/Executable/Memory.v) |
+| Abstract transfers and soundness | `successors`, `local_simulation` | [Transfer.v](src/Project3/Executable/Transfer.v) |
+| Widening stabilization | `state_widen_decreases`, `widening_stabilizes` | [WideningLaws.v](src/Project3/Executable/WideningLaws.v) |
+| Ascending solver and termination | `solve`, `solve_stabilizes` | [Solver.v](src/Project3/Executable/Solver.v) |
+| Solver invariant correctness | `solve_correct` | [SolverCorrect.v](src/Project3/Executable/SolverCorrect.v) |
+| Narrowing and its guarantees | `narrow`, `narrow_sound`, `narrow_stabilizes` | [NarrowingWorklist.v](src/Project3/Executable/NarrowingWorklist.v) |
+| Watermark classification and absence | `candidates`, `candidates_absent` | [Watermarks.v](src/Project3/Executable/Watermarks.v) |
+| Public analyzer and soundness | `analyze`, `analyze_checked_sound`, `analyze_absence_sound` | [Soundness.v](src/Project3/Executable/Soundness.v) |
+| Valid-input totality | `analyze_valid_total`, `analyze_unknown_iff_invalid` | [Soundness.v](src/Project3/Executable/Soundness.v) |

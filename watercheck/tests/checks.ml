@@ -11,7 +11,8 @@ let parse_file path =
   Fun.protect ~finally:(fun () -> close_in ch)
     (fun () -> Parser.prog Lexer.read (Lexing.from_channel ch))
 (* Certificate-specific tests use the ascending result; trace tests cover both modes. *)
-let checked ?(narrow=false) p = match B.analyze ~narrow p with
+let checked ?(narrow=false) ?(widen_delay=3) ?(residue_limit=32) ?(residue_delay=2) p =
+  match B.analyze ~narrow ~widen_delay ~residue_limit ~residue_delay p with
   | C.Checked (i, _, _, _) -> i
   | Unknown -> failwith (B.reason ())
 let entry p = C.Normal (z p.Syntax.Cmd.lbl)
@@ -68,14 +69,67 @@ let unit_tests () =
   let upto n = List.init n Fun.id in
   let size = function C.RS.RAll -> None | C.RS.RSet xs -> Some(List.length xs) in
   let a = residues (upto 32) (upto 32) in
-  let same = C.widen_with [] a (residues (List.rev(upto 32)) (upto 32 @ upto 32)) in
+  let same = C.widen_with (Some(B.natural 32)) [] a (residues (List.rev(upto 32)) (upto 32 @ upto 32)) in
   ensure "residue widening keeps exactly 32 distinct residues"
     (size same.C.vr.C.rleft=Some 32 && size same.C.vr.C.rright=Some 32);
-  let wide = C.widen_with [] (residues [7] (upto 32)) (residues [7] [32]) in
+  let wide = C.widen_with (Some(B.natural 32)) [] (residues [7] (upto 32)) (residues [7] [32]) in
   ensure "residue widening caps components independently"
     (size wide.C.vr.C.rleft=Some 1 && wide.C.vr.C.rright=C.RS.RAll);
-  let wider = C.widen_with [] wide (residues [7] [0]) in
+  let wider = C.widen_with (Some(B.natural 32)) [] wide (residues [7] [0]) in
   ensure "residue top remains absorbing" (wider.C.vr.C.rright=C.RS.RAll);
+  (* Acyclic control-flow joins retain both 20-element alternatives, even with
+     immediate interval widening and a residue ceiling smaller than either. *)
+  let rec choices = function
+    | [] -> assert false
+    | [n] -> Printf.sprintf "x:=%d" n
+    | n::ns -> Printf.sprintf "(if readInt then x:=%d else %s)" n (choices ns) in
+  let acyclic_source = Printf.sprintf "if readInt then %s else %s"
+      (choices(upto 20)) (choices(List.init 20 (fun n -> n+20))) in
+  let p = parse acyclic_source in
+  let i = checked ~widen_delay:0 ~residue_limit:1 p in
+  let joined = numbers (C.lookup_state i C.End) "x" in
+  ensure "acyclic union preserves 40 residues independently of the ceiling"
+    (size joined.C.vr.C.rleft=Some 40 && size joined.C.vr.C.rright=Some 40);
+  ensure "acyclic merge remains inductive" (validates p i);
+  let p = parse ("(" ^ acyclic_source ^ "); goto 999") in
+  let i = checked ~widen_delay:0 ~residue_limit:1 p in
+  let joined = numbers(C.lookup_state i C.End) "x" in
+  ensure "acyclic goto does not trigger residue saturation"
+    (size joined.C.vr.C.rleft=Some 40 && size joined.C.vr.C.rright=Some 40);
+  (* Small repeated loop growth can widen before reaching the size ceiling;
+     an unrelated stable singleton must survive aggressive residue widening. *)
+  let p = parse "y:=7; x:=0; repeat x:=x+1 while x<100" in
+  let early = B.analyze ~narrow:false p in
+  let patient = B.analyze ~narrow:false ~residue_limit:2389 ~residue_delay:1000 p in
+  (match early,patient with
+   | C.Checked(i,_,changes,_),C.Checked(j,_,patient_changes,_) ->
+       ensure "repeated growth widens well before 32 residues" (Z.lt changes (z 32));
+       ensure "growth patience controls the precision/work tradeoff" (Z.lt changes patient_changes);
+       ensure "both adaptive policies are inductive" (validates p i && validates p j);
+       let body = fst(List.find (fun (_,instruction) -> match instruction with
+         | C.ISet("x",C.Binary(C.Add,_,_),_) -> true | _ -> false)
+         (C.compile (B.program p) C.End)) in
+       let x = numbers(C.lookup_state i body) "x" and y = numbers(C.lookup_state i body) "y" in
+       ensure "loop growth reaches residue top" (x.C.vr.C.rleft=C.RS.RAll && x.C.vr.C.rright=C.RS.RAll);
+       ensure "stable residue singleton survives" (size y.C.vr.C.rleft=Some 1 && size y.C.vr.C.rright=Some 1);
+       let narrowed = checked ~narrow:true p in
+       let recovered = numbers(C.lookup_state narrowed body) "x" in
+       ensure "residue narrowing recovers finite sets above the widening ceiling"
+         (size recovered.C.vr.C.rleft=Some 100 && size recovered.C.vr.C.rright=Some 100);
+       ensure "residue narrowing excludes unsupported watermark residue"
+         (C.rmemb0 x.C.vr (z 123) && not(C.rmemb0 recovered.C.vr (z 123)));
+       for n=0 to 99 do
+         ensure "residue narrowing retains each reachable loop-head value" (C.rmemb0 recovered.C.vr (z n))
+       done;
+       ensure "residue narrowing descends from the widened result" (C.included narrowed i)
+   | _ -> failwith "valid adaptive-policy program rejected");
+  let goto_loop = C.Sequence(z 1,C.Assign(z 2,"x",C.Lit Z.zero),
+    C.Sequence(z 3,C.Assign(z 4,"x",C.Binary(C.Add,C.Var "x",C.Lit Z.one)),C.Goto(z 5,C.Lit(z 4)))) in
+  ensure "goto cycles stabilize under adaptive widening"
+    (match C.analyze width (z 3) C.default_residue_policy false goto_loop with
+     | C.Checked(i,_,changes,_) -> Z.lt changes (z 40) &&
+         C.check_invariant width (C.compile goto_loop C.End) (C.Normal(z 1)) ["x"] i
+     | _ -> false);
   let a = memory ["x", C.integer (numeric (-5) 10)] in
   let ops = [C.Eq0; C.Ne; C.Lt0; C.Le; C.Gt0; C.Ge] in
   List.iter (fun op -> List.iter (fun b ->
@@ -124,8 +178,8 @@ let unit_tests () =
   let e=C.Binary(C.Lt0,C.Binary(C.Add,C.Var "x",C.Lit Z.one),C.Lit Z.zero) in
   ensure "overflow bypasses inverse arithmetic" (C.memb (numbers (filtered a e true) "x") (Z.of_int max_int));
   let invalid = C.Sequence(z 1,C.Assign(z 1,"x",C.Lit Z.zero),C.Assign(z 2,"y",C.Lit Z.zero)) in
-  ensure "duplicate labels invalid" (C.analyze width (z 3) false invalid=C.Unknown);
-  ensure "31 bit profile" (match C.analyze (z 31) (z 3) false (B.program(parse "x:=123")) with
+  ensure "duplicate labels invalid" (C.analyze width (z 3) C.default_residue_policy false invalid=C.Unknown);
+  ensure "31 bit profile" (match C.analyze (z 31) (z 3) C.default_residue_policy false (B.program(parse "x:=123")) with
       | C.Checked(_,C.P1At(C.End,"x")::_,_,_) -> true
       | C.Checked(_,marks,_,_) -> List.mem (C.P1At(C.End,"x")) marks | _ -> false);
   let p = parse "x:=0; repeat x:=x+2 while x<100" in
@@ -155,7 +209,8 @@ let unit_tests () =
   let code, vars = C.compile cp C.End, C.variables cp in
   let coarse = C.PMap.map (fun a -> C.{
     env = SMap.map (fun cell ->
-      {cell with numbers={cell.numbers with vs={cell.numbers.vs with fi=IRange(None,None)}}}) a.env;
+      {cell with numbers={vr={rleft=RS.RSet(List.init 16 z);rright=RS.RSet(List.init 16 z)};
+                          vs={cell.numbers.vs with fi=IRange(None,None)}}}) a.env;
     relational = RMap.empty}) (checked p) in
   ensure "coarse narrowing input inductive" (validates p coarse);
   let step = C.narrowing_step width code (entry p) vars in
@@ -164,8 +219,37 @@ let unit_tests () =
   ensure "three sweeps insufficient" (interval (C.lookup_state three C.End) "x8" <> C.IRange(Some(z 7),Some(z 7)));
   ensure "narrowing propagates to stabilization"
     (interval (C.lookup_state final C.End) "x8" = C.IRange(Some(z 7),Some(z 7)));
+  ensure "residue refinement also needs more than three sweeps"
+    (size (numbers(C.lookup_state three C.End) "x8").C.vr.C.rright=Some 16);
+  ensure "finite residue intersections propagate to a singleton"
+    (size (numbers(C.lookup_state final C.End) "x8").C.vr.C.rleft=Some 1 &&
+     size (numbers(C.lookup_state final C.End) "x8").C.vr.C.rright=Some 1);
   ensure "narrowing structural fixpoint" (C.included final (step final) && C.included (step final) final);
   ensure "narrowing remains below its input" (C.included final coarse);
+  (* Every predecessor must contribute to a local narrowing update. Computed
+     gotos also invalidate their possible targets when a source changes. *)
+  List.iter (fun (source,expected) ->
+    let p = parse source in
+    let cp = B.program p in
+    let code,vars = C.compile cp C.End,C.variables cp in
+    let inflate = function C.RS.RAll -> C.RS.RAll | C.RS.RSet _ -> C.RS.RSet(List.init 16 z) in
+    let coarse = C.PMap.map (fun a -> C.{
+      env=SMap.map (fun cell -> {cell with numbers={
+        vr={rleft=inflate cell.numbers.vr.rleft;rright=inflate cell.numbers.vr.rright};
+        vs={cell.numbers.vs with fi=IRange(None,None)}}}) a.env;
+      relational=RMap.empty}) (checked p) in
+    let refined = C.narrow width code (entry p) vars coarse in
+    let next = C.narrowing_step width code (entry p) vars refined in
+    ensure "worklist reaches the full incoming-map fixpoint"
+      (C.included refined next && C.included next refined);
+    ensure "worklist narrowing descends" (C.included refined coarse);
+    let result = numbers(C.lookup_state refined C.End) "z" in
+    ensure "worklist recovers all branch and jump alternatives"
+      (size result.C.vr.C.rleft=Some(List.length expected) &&
+       size result.C.vr.C.rright=Some(List.length expected) &&
+       List.for_all(fun n -> C.rmemb0 result.C.vr (z n)) expected)) [
+      "r:=readInt; (if r then y:=7 else y:=9); z:=y",[7;9];
+      "target:=readInt; goto target; x:=7; y:=x; z:=y; goto 999",[7]];
   List.iter (fun (source,inputs) -> trace_test source inputs) [
     "x:=123",[];
     "x:=readInt; y:=x",[123];
@@ -207,16 +291,18 @@ let oracle path inputs =
   | C.FaultOrInputExhausted -> print_endline "FAULT"
   | C.ExecutionBudgetExhausted -> failwith "oracle budget exhausted"
 
-let benchmark path narrow =
+let benchmark ?(widen_delay=3) ?(residue_limit=32) ?(residue_delay=2) path narrow =
+  if widen_delay < 0 then invalid_arg "widening delay must be nonnegative";
   let allocated_before = Gc.allocated_bytes () in
   let before = Gc.quick_stat () in
   let timed f = let start = Unix.gettimeofday () in let value = f () in
     value, (Unix.gettimeofday () -. start) *. 1000. in
   let p, parsing = timed (fun () -> parse_file path) in
-  let (cp,code,vars), preparation = timed (fun () ->
-    let cp=B.program p in cp,C.compile cp C.End,C.variables cp) in
+  let (cp,code,vars,policy), preparation = timed (fun () ->
+    let cp=B.program p in cp,C.compile cp C.End,C.variables cp,
+      B.residue_policy ~residue_limit ~residue_delay) in
   ensure "benchmark program validation" (C.validate width cp);
-  let s, solving = timed (fun () -> C.solve width code (z 3) vars (C.start (entry p) vars)) in
+  let s, solving = timed (fun () -> C.solve width code (z widen_delay) policy vars (C.start (entry p) vars)) in
   let valid, checking = timed (fun () -> C.check_invariant width code (entry p) vars s.C.current) in
   ensure "benchmark certificate" valid;
   let i, refining = timed (fun () -> if narrow then C.narrow width code (entry p) vars s.C.current else s.C.current) in
@@ -238,4 +324,7 @@ let () = match Array.to_list Sys.argv with
   | [_] -> unit_tests ()
   | _::"--oracle"::path::inputs -> oracle path inputs
   | [_;"--benchmark";path;narrow] -> benchmark path (bool_of_string narrow)
-  | _ -> failwith "usage: checks.exe [--oracle FILE INPUT... | --benchmark FILE true|false]"
+  | [_;"--benchmark";path;narrow;delay;limit;growth] ->
+      benchmark ~widen_delay:(int_of_string delay) ~residue_limit:(int_of_string limit)
+        ~residue_delay:(int_of_string growth) path (bool_of_string narrow)
+  | _ -> failwith "usage: checks.exe [--oracle FILE INPUT... | --benchmark FILE true|false [WIDEN_DELAY RESIDUE_LIMIT RESIDUE_DELAY]]"

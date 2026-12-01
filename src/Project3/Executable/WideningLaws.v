@@ -303,7 +303,7 @@ Proof.
       specialize (Hreverse y Hin);now apply nodup_In in Hreverse.
 Qed.
 
-Lemma residue_widen_progress limit modulus old fresh : 0<modulus ->
+Lemma residue_cap_progress limit modulus old fresh : 0<modulus ->
   residue_valid modulus old -> residue_valid modulus fresh ->
   rank_le (residue_rank modulus (cap_residue_set limit (canonical_set (RS.rjoin old fresh)))) (residue_rank modulus old) /\
   (residue_rank modulus (cap_residue_set limit (canonical_set (RS.rjoin old fresh)))=residue_rank modulus old ->
@@ -315,6 +315,21 @@ Proof.
   cbn [cap_residue_set];destruct (Nat.leb (length xs) limit);[exact Hjoin|].
   destruct old as [|ys];[split;[right;reflexivity|intros _;destruct fresh;reflexivity]|].
   apply strict_rank_progress;apply rank_lt_spec;cbn [residue_rank residue_weight fst snd];intuition lia.
+Qed.
+
+Lemma residue_widen_progress limit modulus old fresh : 0<modulus ->
+  residue_valid modulus old -> residue_valid modulus fresh ->
+  rank_le (residue_rank modulus (widen_residue_set limit old fresh)) (residue_rank modulus old) /\
+  (residue_rank modulus (widen_residue_set limit old fresh)=residue_rank modulus old ->
+    RS.rleb fresh old=true).
+Proof.
+  intros Hmod Hold Hfresh;unfold widen_residue_set.
+  pose proof(@residue_join_progress modulus old fresh Hmod Hold Hfresh) as Hj.
+  destruct(RS.rleb fresh old) eqn:Hstable.
+  - split;[exact(proj1 Hj)|intros _;reflexivity].
+  - destruct limit as [n|];[|exact Hj].
+    pose proof(@residue_cap_progress n modulus old fresh Hmod Hold Hfresh) as Hc.
+    now rewrite Hstable in Hc.
 Qed.
 
 Lemma scalar_widen_nonincrease ts old fresh :
@@ -336,7 +351,7 @@ Proof.
   - destruct Hcase as [x [y [Hx _]]]. apply (@imem_interval_valid (fi(vs a)) x),Hx.
 Qed.
 
-Lemma numeric_widen_projection ts old fresh : vs(Scalar.widen_with ts old fresh)=
+Lemma numeric_widen_projection limit ts old fresh : vs(Scalar.widen_with limit ts old fresh)=
   scalar_widen_with ts (vs old) (vs fresh).
 Proof. reflexivity. Qed.
 
@@ -344,23 +359,23 @@ Lemma numeric_rank_split ts a : numeric_rank ts a=rank_add (scalar_rank ts (vs a
   (rank_add (residue_rank modulus_left (rleft(vr a))) (residue_rank modulus_right (rright(vr a)))).
 Proof. reflexivity. Qed.
 
-Lemma numeric_widen_left ts old fresh : rleft(vr(Scalar.widen_with ts old fresh))=
-  cap_residue_set residue_widen_limit (canonical_set(RS.rjoin (rleft(vr old)) (rleft(vr fresh)))).
+Lemma numeric_widen_left limit ts old fresh : rleft(vr(Scalar.widen_with limit ts old fresh))=
+  widen_residue_set limit (rleft(vr old)) (rleft(vr fresh)).
 Proof. reflexivity. Qed.
 
-Lemma numeric_widen_right ts old fresh : rright(vr(Scalar.widen_with ts old fresh))=
-  cap_residue_set residue_widen_limit (canonical_set(RS.rjoin (rright(vr old)) (rright(vr fresh)))).
+Lemma numeric_widen_right limit ts old fresh : rright(vr(Scalar.widen_with limit ts old fresh))=
+  widen_residue_set limit (rright(vr old)) (rright(vr fresh)).
 Proof. reflexivity. Qed.
 
-Lemma numeric_widen_progress ts old fresh : numeric_valid old -> numeric_valid fresh ->
-  rank_le (numeric_rank ts (Scalar.widen_with ts old fresh)) (numeric_rank ts old) /\
-  (numeric_rank ts (Scalar.widen_with ts old fresh)=numeric_rank ts old -> Scalar.leb fresh old=true).
+Lemma numeric_widen_progress limit ts old fresh : numeric_valid old -> numeric_valid fresh ->
+  rank_le (numeric_rank ts (Scalar.widen_with limit ts old fresh)) (numeric_rank ts old) /\
+  (numeric_rank ts (Scalar.widen_with limit ts old fresh)=numeric_rank ts old -> Scalar.leb fresh old=true).
 Proof.
   intros [Hol Hor] [Hfl Hfr]. rewrite !numeric_rank_split,numeric_widen_projection.
   rewrite numeric_widen_left,numeric_widen_right.
-  pose proof (@residue_widen_progress residue_widen_limit modulus_left (rleft(vr old)) (rleft(vr fresh))
+  pose proof (@residue_widen_progress limit modulus_left (rleft(vr old)) (rleft(vr fresh))
     modulus_left_positive Hol Hfl) as Hl.
-  pose proof (@residue_widen_progress residue_widen_limit modulus_right (rright(vr old)) (rright(vr fresh))
+  pose proof (@residue_widen_progress limit modulus_right (rright(vr old)) (rright(vr fresh))
     modulus_right_positive Hor Hfr) as Hr.
   assert (Hs:rank_le (scalar_rank ts (scalar_widen_with ts (vs old) (vs fresh))) (scalar_rank ts (vs old)) /\
     (scalar_rank ts (scalar_widen_with ts (vs old) (vs fresh))=scalar_rank ts (vs old) ->
@@ -425,14 +440,14 @@ Lemma cell_rank_split ts vars c : cell_rank ts vars c=rank_add (numeric_rank ts 
   (rank_add (undef_rank (may_undef c)) (location_rank vars (locations c))).
 Proof. reflexivity. Qed.
 
-Lemma cell_widen_progress ts vars old fresh : numeric_valid (numbers old) ->
+Lemma cell_widen_progress limit ts vars old fresh : numeric_valid (numbers old) ->
   numeric_valid (numbers fresh) -> incl (locations fresh) vars ->
-  rank_le (cell_rank ts vars (cell_widen_with ts old fresh)) (cell_rank ts vars old) /\
-  (cell_rank ts vars (cell_widen_with ts old fresh)=cell_rank ts vars old -> cell_leb fresh old=true).
+  rank_le (cell_rank ts vars (cell_widen_with limit ts old fresh)) (cell_rank ts vars old) /\
+  (cell_rank ts vars (cell_widen_with limit ts old fresh)=cell_rank ts vars old -> cell_leb fresh old=true).
 Proof.
   intros Hold Hfresh Hloc. rewrite !cell_rank_split.
   cbn [cell_widen_with numbers may_undef locations].
-  destruct (progress_add (@numeric_widen_progress ts (numbers old) (numbers fresh) Hold Hfresh)
+  destruct (progress_add (@numeric_widen_progress limit ts (numbers old) (numbers fresh) Hold Hfresh)
     (progress_add (undef_progress (may_undef old) (may_undef fresh))
       (@location_progress vars (locations old) (locations fresh) Hloc))) as [Hrank Hequal].
   split;[exact Hrank|]. intro Heq. destruct (Hequal Heq) as [Hn [Hu Hp]].
@@ -487,8 +502,8 @@ Proof. unfold pair_widen_with,pair_top;cbn [sum_info diff_info];rewrite !scalar_
 Lemma pair_widen_top_r ts a : pair_widen_with ts a pair_top=pair_top.
 Proof. unfold pair_widen_with,pair_top;cbn [sum_info diff_info];rewrite !scalar_widen_top_r;reflexivity. Qed.
 
-Lemma get_widen_cell ts a b x : get (cells_widen_with ts a b) x=
-  cell_widen_with ts (get a x) (get b x).
+Lemma get_widen_cell limit ts a b x : get (cells_widen_with limit ts a b) x=
+  cell_widen_with limit ts (get a x) (get b x).
 Proof.
   unfold get,cells_widen_with;rewrite SF.map2_1bis by reflexivity.
   destruct (SMap.find x a),(SMap.find x b);reflexivity.
@@ -560,9 +575,9 @@ Proof.
   - unfold get_pair at 2;rewrite Hb;apply pair_leb_top.
 Qed.
 
-Lemma memory_widen_rank ts vars old fresh : memory_rank ts vars (Memory.widen_with ts (Some old) (Some fresh))=
+Lemma memory_widen_rank limit ts vars old fresh : memory_rank ts vars (Memory.widen_with limit ts (Some old) (Some fresh))=
   rank_add
-    (rank_sum (fun x => cell_rank ts vars (cell_widen_with ts (get (env old) x) (get (env fresh) x))) vars)
+    (rank_sum (fun x => cell_rank ts vars (cell_widen_with limit ts (get (env old) x) (get (env fresh) x))) vars)
     (rank_sum (fun x => rank_sum (fun y => pair_rank ts
       (pair_widen_with ts (get_pair (relational old) x y) (get_pair (relational fresh) x y))) vars) vars).
 Proof.
@@ -571,16 +586,16 @@ Proof.
   - apply rank_sum_ext;intros x Hx;apply rank_sum_ext;intros y Hy;rewrite get_widen_pair;reflexivity.
 Qed.
 
-Lemma memory_widen_progress ts vars old fresh : memory_valid vars old -> memory_valid vars fresh ->
-  rank_le (memory_rank ts vars (Memory.widen_with ts (Some old) (Some fresh))) (memory_rank ts vars (Some old)) /\
-  (memory_rank ts vars (Memory.widen_with ts (Some old) (Some fresh))=memory_rank ts vars (Some old) ->
+Lemma memory_widen_progress limit ts vars old fresh : memory_valid vars old -> memory_valid vars fresh ->
+  rank_le (memory_rank ts vars (Memory.widen_with limit ts (Some old) (Some fresh))) (memory_rank ts vars (Some old)) /\
+  (memory_rank ts vars (Memory.widen_with limit ts (Some old) (Some fresh))=memory_rank ts vars (Some old) ->
     memory_leb fresh old=true).
 Proof.
   intros Hold Hfresh. rewrite memory_widen_rank. unfold memory_rank.
   assert (Hcells:forall x, In x vars ->
-    rank_le (cell_rank ts vars (cell_widen_with ts (get (env old) x) (get (env fresh) x)))
+    rank_le (cell_rank ts vars (cell_widen_with limit ts (get (env old) x) (get (env fresh) x)))
       (cell_rank ts vars (get (env old) x)) /\
-    (cell_rank ts vars (cell_widen_with ts (get (env old) x) (get (env fresh) x))=
+    (cell_rank ts vars (cell_widen_with limit ts (get (env old) x) (get (env fresh) x))=
       cell_rank ts vars (get (env old) x) -> cell_leb (get (env fresh) x) (get (env old) x)=true)).
   { intros x Hx. apply cell_widen_progress.
     - eapply memory_get_numeric_valid;exact Hold.
@@ -635,9 +650,9 @@ Proof.
   - intros x Hx;reflexivity.
 Qed.
 
-Theorem state_widen_progress ts vars old fresh : state_valid vars old -> state_valid vars fresh ->
-  rank_le (memory_rank ts vars (Memory.widen_with ts old fresh)) (memory_rank ts vars old) /\
-  (memory_rank ts vars (Memory.widen_with ts old fresh)=memory_rank ts vars old -> Memory.leb fresh old=true).
+Theorem state_widen_progress limit ts vars old fresh : state_valid vars old -> state_valid vars fresh ->
+  rank_le (memory_rank ts vars (Memory.widen_with limit ts old fresh)) (memory_rank ts vars old) /\
+  (memory_rank ts vars (Memory.widen_with limit ts old fresh)=memory_rank ts vars old -> Memory.leb fresh old=true).
 Proof.
   destruct old as [old|],fresh as [fresh|];intros Hold Hfresh.
   - apply memory_widen_progress;assumption.
@@ -648,19 +663,19 @@ Proof.
   - split;[right;reflexivity|reflexivity].
 Qed.
 
-Theorem state_widen_decreases ts vars old fresh : state_valid vars old -> state_valid vars fresh ->
+Theorem state_widen_decreases limit ts vars old fresh : state_valid vars old -> state_valid vars fresh ->
   Memory.leb fresh old=false ->
-  rank_lt (memory_rank ts vars (Memory.widen_with ts old fresh)) (memory_rank ts vars old).
+  rank_lt (memory_rank ts vars (Memory.widen_with limit ts old fresh)) (memory_rank ts vars old).
 Proof.
-  intros Hold Hfresh Hnot. destruct (@state_widen_progress ts vars old fresh Hold Hfresh) as [[Hlt|Heq] Hcheck];
+  intros Hold Hfresh Hnot. destruct (@state_widen_progress limit ts vars old fresh Hold Hfresh) as [[Hlt|Heq] Hcheck];
     [exact Hlt|rewrite (Hcheck Heq) in Hnot;discriminate].
 Qed.
 
-Definition direct_widening_step ts vars next old := state_valid vars old /\
+Definition direct_widening_step limit ts vars next old := state_valid vars old /\
   exists incoming, state_valid vars incoming /\ Memory.leb incoming old=false /\
-    next=Memory.widen_with ts old incoming.
+    next=Memory.widen_with limit ts old incoming.
 
-Theorem widening_stabilizes ts vars : well_founded (direct_widening_step ts vars).
+Theorem widening_stabilizes limit ts vars : well_founded (direct_widening_step limit ts vars).
 Proof.
   eapply wf_incl with (R2:=fun a b => rank_lt (memory_rank ts vars a) (memory_rank ts vars b)).
   - intros next old [Hold [incoming [Hin [Hnot ->]]]];apply state_widen_decreases;assumption.

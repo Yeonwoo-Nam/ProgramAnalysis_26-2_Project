@@ -126,9 +126,9 @@ Proof. intro p;apply state_leb_refl. Qed.
 Lemma invariant_le_trans a b c : invariant_le a b -> invariant_le b c -> invariant_le a c.
 Proof. intros H G p;eapply state_leb_trans;[apply H|apply G]. Qed.
 
-Lemma contribute_correct ts vars ps delay s p a : work_valid vars s -> state_valid vars a ->
+Lemma contribute_correct ts vars ps delay cfg source s p a : work_valid vars s -> state_valid vars a ->
   queue_ok(waiting s) -> In p ps ->
-  let next:=contribute ts vars ps delay s (p,a) in
+  let next:=contribute ts vars ps delay cfg source s (p,a) in
   queue_ok(waiting next) /\ invariant_le (current s) (current next) /\
   incl (queue_members(waiting s)) (queue_members(waiting next)) /\
   (forall r, ~In r (queue_members(waiting next)) -> lookup_state (current next) r=lookup_state (current s) r) /\
@@ -139,7 +139,7 @@ Proof.
   destruct (Memory.leb a (lookup_state (current s) p)) eqn:Hskip.
   - split;[exact Hqueue|split;[apply invariant_le_refl|split;[intros x Hx;exact Hx|split;[intros;reflexivity|exact Hskip]]]].
   - set (next:=if N.leb delay (count_at (counts s) p) then
-      Memory.widen_with ts (lookup_state (current s) p) a else Memory.join (lookup_state (current s) p) a).
+      Memory.widen_with (residue_limit_at cfg s source p) ts (lookup_state (current s) p) a else Memory.join (lookup_state (current s) p) a).
     assert (Hupper:Memory.leb (lookup_state (current s) p) next=true /\ Memory.leb a next=true).
     { unfold next;destruct (N.leb _ _);[apply state_widen_upper with (vars:=vars)|apply state_join_upper with (vars:=vars)];
         [apply Hs|exact Ha|apply Hs|exact Ha]. }
@@ -153,9 +153,9 @@ Proof.
       * rewrite lookup_put_same;exact(proj2 Hupper).
 Qed.
 
-Lemma fold_contribute_correct ts vars ps delay xs s : work_valid vars s -> queue_ok(waiting s) ->
+Lemma fold_contribute_correct ts vars ps delay cfg source xs s : work_valid vars s -> queue_ok(waiting s) ->
   (forall p a, In (p,a) xs -> state_valid vars a /\ In p ps) ->
-  let next:=fold_left (contribute ts vars ps delay) xs s in
+  let next:=fold_left (contribute ts vars ps delay cfg source) xs s in
   queue_ok(waiting next) /\ invariant_le (current s) (current next) /\
   incl (queue_members(waiting s)) (queue_members(waiting next)) /\
   (forall r, ~In r (queue_members(waiting next)) -> lookup_state (current next) r=lookup_state (current s) r) /\
@@ -164,13 +164,13 @@ Proof.
   revert s;induction xs as [|[p a] xs IH];intros s Hs Hqueue Hxs;[|].
   - split;[exact Hqueue|split;[apply invariant_le_refl|split;[intros x Hx;exact Hx|split;[intros;reflexivity|intros p a H;contradiction]]]].
   - destruct (Hxs p a (or_introl eq_refl)) as [Ha Hp].
-    assert (Hhead:=@contribute_correct ts vars ps delay s p a Hs Ha Hqueue Hp).
+    assert (Hhead:=@contribute_correct ts vars ps delay cfg source s p a Hs Ha Hqueue Hp).
     destruct Hhead as [Hq1 [Hle1 [Hincl1 [Hframe1 Hcover1]]]].
-    assert (Hs1:work_valid vars (contribute ts vars ps delay s (p,a)))
+    assert (Hs1:work_valid vars (contribute ts vars ps delay cfg source s (p,a)))
       by (apply contribute_valid;[exact Hs|exact Ha]).
     assert (Htail:forall q b, In (q,b) xs -> state_valid vars b /\ In q ps)
       by (intros q b Hb;apply Hxs;right;exact Hb).
-    destruct (IH (contribute ts vars ps delay s (p,a)) Hs1 Hq1 Htail)
+    destruct (IH (contribute ts vars ps delay cfg source s (p,a)) Hs1 Hq1 Htail)
       as [Hq2 [Hle2 [Hincl2 [Hframe2 Hcover2]]]].
     cbn [fold_left]. split;[exact Hq2|split].
     + eapply invariant_le_trans;eassumption.
@@ -235,27 +235,27 @@ Proof.
   eapply edge_closed_monotone;[exact Hstable|exact Hle|apply Hframe,Hnot].
 Qed.
 
-Theorem process_correct w c ts vars delay entry s p q : code_scoped c vars -> work_valid vars s ->
+Theorem process_correct w c ts vars delay cfg entry s p q : code_scoped c vars -> work_valid vars s ->
   work_correct w c entry vars s -> dequeue (waiting s)=Some(p,q) ->
   work_correct w c entry vars
-    (process w c ts vars (solver_points c) delay p (Work (current s) (counts s) q (updates s) (widenings s))).
+    (process w c ts vars (solver_points c) delay cfg p (rewait s q)).
 Proof.
   intros Hcode Hvalid [Hqueue [Hinitial Hclosed]] Hpop.
-  set (base:=Work (current s) (counts s) q (updates s) (widenings s)).
+  set (base:=rewait s q).
   assert (Hbase:work_valid vars base) by exact Hvalid.
   assert (Hqbase:queue_ok(waiting base)) by (eapply dequeue_ok;[exact Hqueue|exact Hpop]).
   assert (Hinputs:forall r b, In (r,b) (successors w c p (lookup_state (current base) p)) ->
     state_valid vars b /\ In r (solver_points c)).
   { intros r b Hin;split;[eapply successors_valid;[exact Hcode|apply Hbase|exact Hin]|
       eapply successors_target_in_solver;exact Hin]. }
-  destruct (@fold_contribute_correct ts vars (solver_points c) delay
+  destruct (@fold_contribute_correct ts vars (solver_points c) delay cfg p
     (successors w c p (lookup_state (current base) p)) base Hbase Hqbase Hinputs)
     as [Hqnext [Hle [Hincl [Hframe Hcovered]]]].
-  fold (process w c ts vars (solver_points c) delay p base) in Hqnext,Hle,Hincl,Hframe,Hcovered.
+  fold (process w c ts vars (solver_points c) delay cfg p base) in Hqnext,Hle,Hincl,Hframe,Hcovered.
   split;[exact Hqnext|split].
   - eapply state_leb_trans;[exact Hinitial|apply Hle].
   - intros r Hr;destruct (in_dec point_eq_dec r
-      (queue_members(waiting(process w c ts vars (solver_points c) delay p base)))) as [Hin|Hnot];[left;exact Hin|right].
+      (queue_members(waiting(process w c ts vars (solver_points c) delay cfg p base)))) as [Hin|Hnot];[left;exact Hin|right].
     destruct (point_eq_dec r p) as [->|Hne].
     + intros dest b Hb;rewrite (Hframe p Hnot) in Hb;apply Hcovered,Hb.
     + destruct (Hclosed r Hr) as [Hqueued|Hstable].
@@ -275,11 +275,11 @@ Proof.
       apply successors_bottom in Hin;subst b;reflexivity.
 Qed.
 
-Theorem solve_correct w c entry vars delay (Hcode : code_scoped c vars) :
+Theorem solve_correct w c entry vars delay cfg (Hcode : code_scoped c vars) :
   check_invariant w c entry vars
-    (current(@solve w c delay vars Hcode (start entry vars) (start_valid entry vars)))=true.
+    (current(@solve w c delay cfg vars Hcode (start entry vars) (start_valid entry vars)))=true.
 Proof.
-  set (result:=@solve w c delay vars Hcode (start entry vars) (start_valid entry vars)).
+  set (result:=@solve w c delay cfg vars Hcode (start entry vars) (start_valid entry vars)).
   assert (Hcorrect:work_correct w c entry vars result).
   { unfold result,solve;apply solve_loop_preserves.
     - intros s p q Hvalid Hpop Hgood;eapply process_correct;eassumption.

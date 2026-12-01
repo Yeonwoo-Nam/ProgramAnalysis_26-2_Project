@@ -36,11 +36,19 @@ let rec program Syntax.Cmd.{ lbl; cmd } =
 
 let rec natural n = if n = 0 then Core.O else Core.S (natural (n - 1))
 
-let analyze ?(widen_delay = 3) ?(narrow = true) p =
-  if widen_delay < 0 then
-    invalid_arg "widening delay must be nonnegative";
+let residue_policy ~residue_limit ~residue_delay =
+  if residue_limit < 0 || residue_delay < 0 then
+    invalid_arg "residue limit and residue delay must be nonnegative";
+  (* Larger ceilings are equivalent for canonical sets over these moduli. *)
+  let maximum = Z.to_int (Z.max Core.modulus_left Core.modulus_right) in
+  let residue_ceiling = natural (min residue_limit maximum) in
+  let residue_delay = Z.of_int residue_delay in
+  Core.{residue_ceiling;residue_delay;track_cycles=true}
+
+let analyze ?(widen_delay = 3) ?(residue_limit = 32) ?(residue_delay = 2) ?(narrow = true) p =
+  if widen_delay < 0 then invalid_arg "widening delay must be nonnegative";
   Core.analyze (Z.of_int Sys.int_size) (Z.of_int widen_delay)
-    narrow (program p)
+    (residue_policy ~residue_limit ~residue_delay) narrow (program p)
 
 let point = function
   | Core.Normal n -> "L" ^ Z.to_string n

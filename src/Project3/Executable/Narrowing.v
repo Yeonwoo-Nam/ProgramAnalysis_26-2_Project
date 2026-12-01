@@ -4,9 +4,22 @@ Import ListNotations.
 Set Implicit Arguments.
 Open Scope Z_scope.
 
-(* Narrow only interval coordinates: finite endpoints, congruences, residues,
-   location sets and undefinedness remain fixed. Each infinite endpoint can be
-   filled once; an interval may subsequently become bottom. *)
+(* Residues descend by intersection; interval narrowing fills infinite bounds.
+   Congruences, location sets and undefinedness remain fixed. *)
+Definition bounded_residues modulus xs :=
+  nodup Z.eq_dec (RS.residue_elements modulus (RS.RSet xs)).
+Definition residue_intersection xs ys :=
+  List.filter (fun x => existsb (Z.eqb x) ys) (nodup Z.eq_dec xs).
+Definition narrow_residue_set modulus old fresh := match old,fresh with
+| RS.RAll,RS.RAll => RS.RAll
+| RS.RAll,RS.RSet ys => RS.RSet (bounded_residues modulus ys)
+| RS.RSet xs,RS.RAll => RS.RSet xs
+| RS.RSet xs,RS.RSet ys => RS.RSet (residue_intersection xs ys)
+end.
+Definition narrow_residues old fresh := SplitResidues
+  (narrow_residue_set modulus_left (rleft old) (rleft fresh))
+  (narrow_residue_set modulus_right (rright old) (rright fresh)).
+
 Definition narrow_interval old fresh := match old,fresh with
 | IEmpty,_ | _,IEmpty => IEmpty
 | IRange l u,IRange l' u' => inormalize (IRange
@@ -16,7 +29,8 @@ end.
 
 Definition narrow_scalar old fresh :=
   {|fi:=narrow_interval (fi old) (fi fresh);fc:=fc old|}.
-Definition narrow_numeric old fresh := {|vr:=vr old;vs:=narrow_scalar (vs old) (vs fresh)|}.
+Definition narrow_numeric old fresh :=
+  {|vr:=narrow_residues (vr old) (vr fresh);vs:=narrow_scalar (vs old) (vs fresh)|}.
 Definition narrow_cell old fresh :=
   Cell (may_undef old) (narrow_numeric (numbers old) (numbers fresh)) (locations old).
 Definition narrow_pair old fresh := PairInfo
@@ -35,10 +49,15 @@ Definition interval_potential i : nat := match i with
 | IRange l u => 1 + (match l with None => 1 | _ => 0 end) +
     (match u with None => 1 | _ => 0 end)
 end.
+Definition residue_potential modulus r := match r with
+| RS.RAll => S(Z.to_nat modulus)
+| RS.RSet xs => List.length(nodup Z.eq_dec xs) end.
+Definition numeric_potential a := (interval_potential(fi(vs a)) +
+  residue_potential modulus_left (rleft(vr a)) + residue_potential modulus_right (rright(vr a)))%nat.
 Definition sum_nat {A} (f : A -> nat) xs := fold_right (fun x n => (f x+n)%nat) 0%nat xs.
 Definition pair_potential d := (interval_potential (fi(sum_info d))+
   interval_potential (fi(diff_info d)))%nat.
-Definition cells_potential vars a := sum_nat (fun x => interval_potential(fi(vs(numbers(get (env a) x))))) vars.
+Definition cells_potential vars a := sum_nat (fun x => numeric_potential(numbers(get (env a) x))) vars.
 Definition pairs_potential vars a := sum_nat (fun x => sum_nat (fun y => pair_potential(get_pair(relational a)x y)) vars) vars.
 Definition memory_potential vars a := (cells_potential vars a + pairs_potential vars a)%nat.
 Definition state_potential vars a := match a with
@@ -57,7 +76,78 @@ Definition memory_variables a := map fst (SMap.elements (env a)) ++
   flat_map (fun binding => [fst(fst binding);snd(fst binding)]) (RMap.elements (relational a)).
 Definition narrowing_variables (i : invariant) := flat_map (fun binding => memory_variables(snd binding)) (PMap.elements i).
 
-(* Interval sandwich laws and structural stabilization. *)
+(* Component sandwich laws and structural stabilization. *)
+Lemma bounded_residues_spec modulus xs x : In x (bounded_residues modulus xs) <->
+  0<=x<modulus /\ In x xs.
+Proof.
+  unfold bounded_residues;rewrite nodup_In;cbn [RS.residue_elements];rewrite filter_In.
+  unfold RS.canonical_residueb;rewrite Bool.andb_true_iff,Z.leb_le,Z.ltb_lt;tauto.
+Qed.
+Lemma residue_intersection_spec xs ys x : In x (residue_intersection xs ys) <-> In x xs /\ In x ys.
+Proof.
+  unfold residue_intersection;rewrite filter_In,nodup_In;split.
+  - intros [Hx Hy];apply existsb_exists in Hy;destruct Hy as [y [Hy Heq]];
+      apply Z.eqb_eq in Heq;subst;auto.
+  - intros [Hx Hy];split;[exact Hx|apply existsb_exists;exists x;split;[exact Hy|apply Z.eqb_refl]].
+Qed.
+Theorem narrow_residue_set_spec modulus old fresh z : 0<modulus ->
+  (RS.rmem modulus (narrow_residue_set modulus old fresh) z <->
+    RS.rmem modulus old z /\ RS.rmem modulus fresh z).
+Proof.
+  intro Hmod;destruct old as [|xs],fresh as [|ys];cbn [narrow_residue_set RS.rmem];try tauto.
+  - rewrite bounded_residues_spec;pose proof(Z.mod_pos_bound z modulus Hmod);tauto.
+  - apply residue_intersection_spec.
+Qed.
+Lemma narrow_residue_set_reductive modulus old fresh :
+  RS.rleb (narrow_residue_set modulus old fresh) old=true.
+Proof.
+  destruct old as [|xs],fresh as [|ys];try reflexivity;[apply rs_leb_refl|].
+  apply rs_leb_spec;intros x Hx;apply residue_intersection_spec in Hx;exact(proj1 Hx).
+Qed.
+Lemma narrow_residues_reductive old fresh : rleb (narrow_residues old fresh) old=true.
+Proof. unfold rleb,narrow_residues;cbn [rleft rright];rewrite !narrow_residue_set_reductive;reflexivity. Qed.
+Lemma narrow_residues_sound old fresh z : rmem old z -> rmem fresh z -> rmem (narrow_residues old fresh) z.
+Proof.
+  intros [Hl Hr] [Gl Gr];split;apply narrow_residue_set_spec;
+    auto using modulus_left_positive,modulus_right_positive.
+Qed.
+Lemma narrow_residue_set_progress modulus old fresh : 0<modulus ->
+  (residue_potential modulus (narrow_residue_set modulus old fresh)<=residue_potential modulus old)%nat /\
+  (residue_potential modulus (narrow_residue_set modulus old fresh)=residue_potential modulus old ->
+    RS.rleb old (narrow_residue_set modulus old fresh)=true).
+Proof.
+  intro Hmod;destruct old as [|xs],fresh as [|ys];cbn [narrow_residue_set residue_potential].
+  - split;[lia|intros _;reflexivity].
+  - rewrite nodup_fixed_point by apply NoDup_nodup.
+    assert(Hvalid:forall x, In x (RS.residue_elements modulus (RS.RSet ys)) -> 0<=x<modulus).
+    { intros x Hx;apply (@RS.residue_elements_spec modulus Hmod _ x) in Hx;exact(proj1 Hx). }
+    pose proof(@residue_cardinality_bound modulus _ Hmod Hvalid) as Hb.
+    fold (bounded_residues modulus ys) in Hb;split;[lia|intros;lia].
+  - split;[lia|intros _;apply rs_leb_refl].
+  - assert(Hnd:NoDup(residue_intersection xs ys)) by
+      (apply NoDup_filter,NoDup_nodup).
+    rewrite nodup_fixed_point by exact Hnd.
+    assert(Hincl:incl (residue_intersection xs ys) (nodup Z.eq_dec xs)).
+    { intros x Hx;apply nodup_In;apply residue_intersection_spec in Hx;exact(proj1 Hx). }
+    assert(Hle:(length(residue_intersection xs ys)<=length(nodup Z.eq_dec xs))%nat)
+      by (apply NoDup_incl_length;assumption).
+    split;[exact Hle|intro E;apply rs_leb_spec].
+    assert(Hreverse:incl (nodup Z.eq_dec xs) (residue_intersection xs ys)).
+    { apply NoDup_length_incl;[exact Hnd|lia|exact Hincl]. }
+    intros x Hx;apply Hreverse,nodup_In,Hx.
+Qed.
+
+Theorem residue_narrowing_stabilizes modulus : 0<modulus ->
+  well_founded (fun next old => exists fresh,
+    next=narrow_residue_set modulus old fresh /\ RS.rleb old next=false).
+Proof.
+  intro Hmod;apply(well_founded_lt_compat _ (residue_potential modulus)).
+  intros next old [fresh [-> Hnot]].
+  destruct(@narrow_residue_set_progress modulus old fresh Hmod) as [Hle Heq].
+  destruct(Nat.eq_dec (residue_potential modulus(narrow_residue_set modulus old fresh))
+    (residue_potential modulus old)) as [E|E];[specialize(Heq E);congruence|lia].
+Qed.
+
 Lemma narrow_interval_sound old fresh z : imem old z -> imem fresh z ->
   imem (narrow_interval old fresh) z.
 Proof.
@@ -108,7 +198,7 @@ Lemma narrow_scalar_reductive a b : sleb (narrow_scalar a b) a=true.
 Proof. unfold sleb,narrow_scalar;cbn [fi fc];rewrite narrow_interval_reductive,cleb_refl;reflexivity. Qed.
 Lemma narrow_numeric_reductive a b : Scalar.leb (narrow_numeric a b) a=true.
 Proof.
-  unfold Scalar.leb,narrow_numeric;cbn [vr vs];rewrite rleb_refl,narrow_scalar_reductive;apply Bool.orb_true_r.
+  unfold Scalar.leb,narrow_numeric;cbn [vr vs];rewrite narrow_residues_reductive,narrow_scalar_reductive;apply Bool.orb_true_r.
 Qed.
 Lemma narrow_cell_reductive a b : cell_leb (narrow_cell a b) a=true.
 Proof.
@@ -120,10 +210,14 @@ Proof.
   unfold pair_leb,narrow_pair;cbn [sum_info diff_info];rewrite !narrow_scalar_reductive;reflexivity.
 Qed.
 
+Lemma narrow_numeric_sound old fresh z : contains old z -> contains fresh z -> contains(narrow_numeric old fresh)z.
+Proof.
+  intros [Hr [Hi Hc]] [Gr [Gi Gc]];split;[apply narrow_residues_sound;assumption|].
+  split;[apply narrow_interval_sound;assumption|exact Hc].
+Qed.
 Lemma narrow_cell_sound a b v : cell_mem a v -> cell_mem b v -> cell_mem (narrow_cell a b) v.
 Proof.
-  destruct v as [[z|x]|];cbn [cell_mem narrow_cell];try tauto.
-  intros [Hr [Hi Hc]] [_ [Hj _]];split;[exact Hr|split;[apply narrow_interval_sound;assumption|exact Hc]].
+  destruct v as [[z|x]|];cbn [cell_mem narrow_cell];try tauto;apply narrow_numeric_sound.
 Qed.
 Lemma narrow_pair_sound a b u v : pair_mem a u v -> pair_mem b u v -> pair_mem (narrow_pair a b) u v.
 Proof.
@@ -195,16 +289,29 @@ Proof.
   - apply included_sound,narrow_invariant_reductive.
 Qed.
 
+Lemma narrow_numeric_progress old fresh :
+  (numeric_potential(narrow_numeric old fresh)<=numeric_potential old)%nat /\
+  (numeric_potential(narrow_numeric old fresh)=numeric_potential old -> Scalar.leb old(narrow_numeric old fresh)=true).
+Proof.
+  destruct old as [[rl rr] [i c]],fresh as [[fl fr] [j d]].
+  unfold numeric_potential;cbn [narrow_numeric narrow_scalar narrow_residues vr vs fi rleft rright].
+  destruct(narrow_interval_progress i j) as [Hi Ei].
+  destruct(@narrow_residue_set_progress modulus_left rl fl modulus_left_positive) as [Hl El].
+  destruct(@narrow_residue_set_progress modulus_right rr fr modulus_right_positive) as [Hr Er].
+  split;[lia|intro E].
+  unfold Scalar.leb;apply Bool.orb_true_iff;right;apply Bool.andb_true_iff;split.
+  - unfold rleb,narrow_numeric,narrow_residues;cbn [vr rleft rright].
+    rewrite El,Er;try lia;reflexivity.
+  - unfold narrow_numeric,narrow_scalar;cbn [vs fi fc];rewrite Ei;[apply sleb_refl|lia].
+Qed.
 Lemma narrow_cell_progress old fresh :
-  (interval_potential(fi(vs(numbers(narrow_cell old fresh))))<=interval_potential(fi(vs(numbers old))))%nat /\
-  (interval_potential(fi(vs(numbers(narrow_cell old fresh))))=interval_potential(fi(vs(numbers old))) ->
+  (numeric_potential(numbers(narrow_cell old fresh))<=numeric_potential(numbers old))%nat /\
+  (numeric_potential(numbers(narrow_cell old fresh))=numeric_potential(numbers old) ->
     cell_leb old (narrow_cell old fresh)=true).
 Proof.
-  destruct old as [u [r [i c]] ls],fresh as [u' [r' [i' c']] ls'];
-    cbn [narrow_cell narrow_numeric narrow_scalar numbers vs fi].
-  destruct (narrow_interval_progress i i') as [Hle Heq];split;[exact Hle|].
-  intro H;unfold narrow_cell,narrow_numeric,narrow_scalar;cbn [numbers vs fi fc vr may_undef locations].
-  rewrite(Heq H);apply cell_leb_refl.
+  destruct(narrow_numeric_progress (numbers old)(numbers fresh)) as [Hle Heq];split;[exact Hle|].
+  intro H;unfold cell_leb,narrow_cell;cbn [numbers may_undef locations];rewrite (Heq H).
+  destruct(may_undef old);cbn [implb Bool.andb_true_l];apply forallb_forall;intros x Hx;apply string_mem_spec,Hx.
 Qed.
 Lemma narrow_pair_progress old fresh :
   (pair_potential(narrow_pair old fresh)<=pair_potential old)%nat /\
@@ -239,10 +346,10 @@ Lemma narrow_memory_progress vars old fresh : memory_support vars old ->
 Proof.
   intros [Hcells Hpairs].
   assert (Hc:forall x,
-    (interval_potential(fi(vs(numbers(get(env(narrow_memory old fresh))x))))<=
-      interval_potential(fi(vs(numbers(get(env old)x)))))%nat /\
-    (interval_potential(fi(vs(numbers(get(env(narrow_memory old fresh))x))))=
-      interval_potential(fi(vs(numbers(get(env old)x)))) ->
+    (numeric_potential(numbers(get(env(narrow_memory old fresh))x))<=
+      numeric_potential(numbers(get(env old)x)))%nat /\
+    (numeric_potential(numbers(get(env(narrow_memory old fresh))x))=
+      numeric_potential(numbers(get(env old)x)) ->
       cell_leb(get(env old)x)(get(env(narrow_memory old fresh))x)=true)).
   { intro x;unfold get;rewrite narrow_cell_find;destruct(SMap.find x (env old));cbn [option_map default_cell];
       [apply narrow_cell_progress|split;[lia|intros;apply cell_leb_refl]]. }

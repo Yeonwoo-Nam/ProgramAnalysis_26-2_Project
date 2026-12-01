@@ -81,16 +81,16 @@ Definition cell_emptyb a := negb (may_undef a) && Scalar.emptyb (numbers a) &&
 Definition normalize a : state :=
   if s_forall (fun _ v => negb (cell_emptyb v)) (env a) then Some a else None.
 
-Definition scalar_widen_with ts a b := vs (Scalar.widen_with ts {|vr:=RAll;vs:=a|} {|vr:=RAll;vs:=b|}).
+Definition scalar_widen_with ts a b := vs (Scalar.widen_with None ts {|vr:=RAll;vs:=a|} {|vr:=RAll;vs:=b|}).
 
 Definition pair_widen_with ts a b := PairInfo (scalar_widen_with ts (sum_info a) (sum_info b))
   (scalar_widen_with ts (diff_info a) (diff_info b)).
 
 Definition pairs_widen_with ts a b := RMap.map2 (join_pair_options (pair_widen_with ts)) a b.
 
-Definition widen_with ts (a b : state) := match a,b with
+Definition widen_with limit ts (a b : state) := match a,b with
 | None,_ => b | _,None => a
-| Some a,Some b => Some (AM (cells_widen_with ts (env a) (env b))
+| Some a,Some b => Some (AM (cells_widen_with limit ts (env a) (env b))
     (pairs_widen_with ts (relational a) (relational b))) end.
 
 (* Lemmas and theorems. *)
@@ -218,7 +218,7 @@ Lemma scalar_widen_with_sound ts a b z : smem a z \/ smem b z -> smem (scalar_wi
 Proof.
   intro H. assert (Hn:contains {|vr:=RAll;vs:=a|} z \/ contains {|vr:=RAll;vs:=b|} z).
   { destruct H; [left|right]; split; try apply rtop_sound; assumption. }
-  exact (proj2 (Scalar.widen_with_sound ts Hn)).
+  exact (proj2 (Scalar.widen_with_sound None ts Hn)).
 Qed.
 
 Lemma pair_widen_with_sound ts a b u v : pair_mem a u v \/ pair_mem b u v -> pair_mem (pair_widen_with ts a b) u v.
@@ -233,7 +233,7 @@ Proof.
     cbn [join_pair_options]; auto using pair_widen_with_sound,pair_top_sound.
 Qed.
 
-Lemma widen_with_sound ts a b m : gamma a m \/ gamma b m -> gamma (widen_with ts a b) m.
+Lemma widen_with_sound limit ts a b m : gamma a m \/ gamma b m -> gamma (widen_with limit ts a b) m.
 Proof.
   destruct a as [a|],b as [b|]; cbn [gamma widen_with]; try tauto.
   intros [[Ha Hr]|[Ha Hr]]; split;

@@ -39,6 +39,17 @@ end.
 Definition cap_residues limit r := SplitResidues
   (cap_residue_set limit (rleft r)) (cap_residue_set limit (rright r)).
 
+(* None preserves arbitrary finite unions. A configured ceiling applies only
+   when this component grows; stable components are never saturated. *)
+Definition widen_residue_set (limit : option nat) old fresh :=
+  let joined:=canonical_set (RS.rjoin old fresh) in
+  if RS.rleb fresh old then joined else
+  match limit with None => joined | Some n => cap_residue_set n joined end.
+
+Definition widen_residues limit old fresh := SplitResidues
+  (widen_residue_set limit (rleft old) (rleft fresh))
+  (widen_residue_set limit (rright old) (rright fresh)).
+
 Definition residue_size modulus r := match r with
 | RS.RAll => modulus | RS.RSet xs => Z.of_nat (List.length xs) end.
 
@@ -116,8 +127,9 @@ Definition widen_interval a b := match a,b with
 end.
 
 Definition widen a b :=
-  let j:=join a b in {|vr:=cap_residues residue_widen_limit (vr j);
-    vs:={|fi:=widen_interval (fi(vs a)) (fi(vs j));fc:=fc(vs j)|}|}.
+  let j:=sjoin (vs a) (vs b) in
+  {|vr:=widen_residues (Some residue_widen_limit) (vr a) (vr b);
+    vs:={|fi:=widen_interval (fi(vs a)) (fi j);fc:=fc j|}|}.
 
 Fixpoint lower_threshold ts z := match ts with
 | [] => None
@@ -136,9 +148,9 @@ Definition threshold_interval ts a b := match a,b with
     (if upper_le u' u then u else match u' with None => None | Some z => upper_threshold ts z end)
 end.
 
-Definition widen_with ts a b := let j:=join a b in
-  {|vr:=cap_residues residue_widen_limit (vr j);
-    vs:={|fi:=threshold_interval ts (fi(vs a)) (fi(vs j));fc:=fc(vs j)|}|}.
+Definition widen_with limit ts a b := let j:=sjoin (vs a) (vs b) in
+  {|vr:=widen_residues limit (vr a) (vr b);
+    vs:={|fi:=threshold_interval ts (fi(vs a)) (fi j);fc:=fc j|}|}.
 
 (* Lemmas and theorems. *)
 
@@ -180,6 +192,20 @@ Proof.
   destruct r;cbn [cap_residue_set];[exact I|].
   destruct(Nat.leb (length elements) limit) eqn:H;[now apply Nat.leb_le in H|exact I].
 Qed.
+
+Lemma widen_residue_set_sound limit modulus old fresh z :
+  RS.rmem modulus old z \/ RS.rmem modulus fresh z ->
+  RS.rmem modulus (widen_residue_set limit old fresh) z.
+Proof.
+  intro H;assert (Hjoin:RS.rmem modulus (canonical_set(RS.rjoin old fresh)) z).
+  { apply canonical_set_spec,RS.rjoin_sound,H. }
+  unfold widen_residue_set;destruct(RS.rleb fresh old);[exact Hjoin|].
+  destruct limit;[apply cap_residue_set_sound|];exact Hjoin.
+Qed.
+
+Lemma widen_residues_sound limit old fresh z : rmem old z \/ rmem fresh z ->
+  rmem (widen_residues limit old fresh) z.
+Proof. intros [[Hl Hr]|[Hl Hr]];split;apply widen_residue_set_sound;auto. Qed.
 
 Lemma capped_operation_sound op modulus a b z : RS.rmem modulus (op modulus a b) z ->
   RS.rmem modulus (capped_operation op modulus a b) z.
@@ -355,8 +381,9 @@ Qed.
 
 Lemma widen_sound a b z : contains a z \/ contains b z -> contains (widen a b) z.
 Proof.
-  intro H. pose proof (join_sound H) as [Hr [Hi Hc]].
-  split;[apply cap_residues_sound,Hr|]. split;[apply widen_interval_sound,Hi|exact Hc].
+  intro H. pose proof (join_sound H) as [_ [Hi Hc]].
+  split;[apply widen_residues_sound;destruct H as [[Hr _]|[Hr _]];auto|].
+  split;[apply widen_interval_sound,Hi|exact Hc].
 Qed.
 
 Lemma lower_threshold_sound ts z : match lower_threshold ts z with Some r => r<=z | None => True end.
@@ -387,8 +414,9 @@ Proof.
       destruct (upper_threshold ts u');cbn in *;intuition lia.
 Qed.
 
-Lemma widen_with_sound ts a b z : contains a z \/ contains b z -> contains (widen_with ts a b) z.
+Lemma widen_with_sound limit ts a b z : contains a z \/ contains b z -> contains (widen_with limit ts a b) z.
 Proof.
-  intro H. pose proof (join_sound H) as [Hr [Hi Hc]]. split;[apply cap_residues_sound,Hr|].
+  intro H. pose proof (join_sound H) as [_ [Hi Hc]].
+  split;[apply widen_residues_sound;destruct H as [[Hr _]|[Hr _]];auto|].
   split;[apply threshold_interval_sound,Hi|exact Hc].
 Qed.

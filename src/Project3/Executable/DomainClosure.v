@@ -148,11 +148,17 @@ Proof.
   intros [Hal Har] [Hbl Hbr];apply canonical_numeric_valid;split;apply rs_join_valid;assumption.
 Qed.
 
-Lemma widen_numeric_valid ts a b : numeric_valid a -> numeric_valid b -> numeric_valid (Scalar.widen_with ts a b).
+Lemma widen_residue_set_valid limit modulus a b : residue_valid modulus a -> residue_valid modulus b ->
+  residue_valid modulus (widen_residue_set limit a b).
 Proof.
-  intros Ha Hb;destruct(join_numeric_valid Ha Hb) as [Hl Hr];split;
-    apply cap_residue_set_valid;assumption.
+  intros Ha Hb;assert(Hj:residue_valid modulus(canonical_set(RS.rjoin a b)))
+    by (apply canonical_set_valid,rs_join_valid;assumption).
+  unfold widen_residue_set;destruct(RS.rleb b a);[exact Hj|].
+  destruct limit;[apply cap_residue_set_valid|];exact Hj.
 Qed.
+
+Lemma widen_numeric_valid limit ts a b : numeric_valid a -> numeric_valid b -> numeric_valid (Scalar.widen_with limit ts a b).
+Proof. intros [Hal Har] [Hbl Hbr];split;apply widen_residue_set_valid;assumption. Qed.
 
 Lemma ijoin_valid a b : interval_valid (ijoin a b).
 Proof.
@@ -214,7 +220,7 @@ Proof.
   rewrite nodup_In,in_app_iff in Hy;destruct Hy;auto.
 Qed.
 
-Lemma cell_widen_valid ts vars a b : cell_valid vars a -> cell_valid vars b -> cell_valid vars (cell_widen_with ts a b).
+Lemma cell_widen_valid limit ts vars a b : cell_valid vars a -> cell_valid vars b -> cell_valid vars (cell_widen_with limit ts a b).
 Proof.
   intros [Ha Hla] [Hb Hlb];split;[apply widen_numeric_valid;assumption|].
   intros y Hy. cbn [cell_widen_with locations] in Hy;unfold union_locations in Hy.
@@ -227,8 +233,8 @@ Proof.
   destruct (SMap.find x a),(SMap.find x b);reflexivity.
 Qed.
 
-Lemma bounded_cells_widen ts vars a b : bounded_cells vars a -> bounded_cells vars b ->
-  bounded_cells vars (cells_widen_with ts a b).
+Lemma bounded_cells_widen limit ts vars a b : bounded_cells vars a -> bounded_cells vars b ->
+  bounded_cells vars (cells_widen_with limit ts a b).
 Proof.
   intros [Hka Hla] [Hkb Hlb];split.
   - intros x v Hx;unfold cells_widen_with in Hx;rewrite SF.map2_1bis in Hx by reflexivity.
@@ -255,12 +261,12 @@ Proof.
     repeat split;try assumption;apply ijoin_valid.
 Qed.
 
-Lemma memory_widen_valid ts vars a b : memory_valid vars a -> memory_valid vars b ->
-  memory_valid vars (AM (cells_widen_with ts (env a) (env b)) (pairs_widen_with ts (relational a) (relational b))).
+Lemma memory_widen_valid limit ts vars a b : memory_valid vars a -> memory_valid vars b ->
+  memory_valid vars (AM (cells_widen_with limit ts (env a) (env b)) (pairs_widen_with ts (relational a) (relational b))).
 Proof.
   intros Ha Hb;split;[apply bounded_cells_widen;[exact(proj1 Ha)|exact(proj1 Hb)]|];split.
   - intros x c Hx;cbn [env] in Hx.
-    pose proof (@cell_widen_valid ts vars (get (env a) x) (get (env b) x)
+    pose proof (@cell_widen_valid limit ts vars (get (env a) x) (get (env b) x)
       (memory_get_cell_valid x Ha) (memory_get_cell_valid x Hb)) as Hc.
     rewrite <-get_widen_cell in Hc;unfold get in Hc;rewrite Hx in Hc;exact(proj1 Hc).
   - intros x y d Hd;cbn [relational] in Hd;unfold pairs_widen_with in Hd.
@@ -274,7 +280,7 @@ Qed.
 Lemma state_join_valid vars a b : state_valid vars a -> state_valid vars b -> state_valid vars (Memory.join a b).
 Proof. destruct a,b;cbn [state_valid Memory.join];auto using memory_join_valid. Qed.
 
-Lemma state_widen_valid ts vars a b : state_valid vars a -> state_valid vars b -> state_valid vars (Memory.widen_with ts a b).
+Lemma state_widen_valid limit ts vars a b : state_valid vars a -> state_valid vars b -> state_valid vars (Memory.widen_with limit ts a b).
 Proof. destruct a,b;cbn [state_valid Memory.widen_with];auto using memory_widen_valid. Qed.
 
 Lemma normalize_valid vars a : memory_valid vars a -> state_valid vars (normalize a).
@@ -610,10 +616,11 @@ Lemma cap_residue_set_upper limit a : RS.rleb a (cap_residue_set limit a)=true.
 Proof. destruct a;[reflexivity|cbn [cap_residue_set];destruct(Nat.leb _ _);[apply rs_leb_refl|reflexivity]]. Qed.
 
 Lemma rs_widen_upper limit a b :
-  RS.rleb a (cap_residue_set limit (canonical_set(RS.rjoin a b)))=true /\
-  RS.rleb b (cap_residue_set limit (canonical_set(RS.rjoin a b)))=true.
+  RS.rleb a (widen_residue_set limit a b)=true /\ RS.rleb b (widen_residue_set limit a b)=true.
 Proof.
-  destruct(rs_join_upper a b) as [Ha Hb];split;eapply rs_leb_trans;
+  destruct(rs_join_upper a b) as [Ha Hb];unfold widen_residue_set.
+  destruct(RS.rleb b a);[auto|]. destruct limit;[|auto].
+  split;eapply rs_leb_trans;
     [exact Ha|apply cap_residue_set_upper|exact Hb|apply cap_residue_set_upper].
 Qed.
 
@@ -631,11 +638,11 @@ Proof.
   - apply cleb_complete;intros z Hz;apply cjoin_sound;right;exact Hz.
 Qed.
 
-Lemma numeric_widen_upper ts a b : Scalar.leb a (Scalar.widen_with ts a b)=true /\
-  Scalar.leb b (Scalar.widen_with ts a b)=true.
+Lemma numeric_widen_upper limit ts a b : Scalar.leb a (Scalar.widen_with limit ts a b)=true /\
+  Scalar.leb b (Scalar.widen_with limit ts a b)=true.
 Proof.
-  destruct (rs_widen_upper residue_widen_limit (rleft(vr a)) (rleft(vr b))) as [Hl Gl].
-  destruct (rs_widen_upper residue_widen_limit (rright(vr a)) (rright(vr b))) as [Hr Gr].
+  destruct (rs_widen_upper limit (rleft(vr a)) (rleft(vr b))) as [Hl Gl].
+  destruct (rs_widen_upper limit (rright(vr a)) (rright(vr b))) as [Hr Gr].
   split;unfold Scalar.leb.
   - destruct (Scalar.emptyb a) eqn:Hempty;[reflexivity|].
     apply Bool.orb_true_iff;right;apply Bool.andb_true_iff;split.
@@ -662,10 +669,10 @@ Proof.
       apply nodup_In,in_app_iff;right;exact Hx.
 Qed.
 
-Lemma cell_widen_upper ts a b : cell_leb a (cell_widen_with ts a b)=true /\
-  cell_leb b (cell_widen_with ts a b)=true.
+Lemma cell_widen_upper limit ts a b : cell_leb a (cell_widen_with limit ts a b)=true /\
+  cell_leb b (cell_widen_with limit ts a b)=true.
 Proof.
-  destruct (numeric_widen_upper ts (numbers a) (numbers b)) as [Ha Hb].
+  destruct (numeric_widen_upper limit ts (numbers a) (numbers b)) as [Ha Hb].
   split;unfold cell_leb;cbn [cell_widen_with may_undef numbers locations];
     repeat rewrite Bool.andb_true_iff;repeat split.
   - destruct (may_undef a),(may_undef b);reflexivity.
@@ -719,15 +726,15 @@ Proof.
     unfold get_pair;rewrite Hdb;exact(proj2(@pair_join_upper da db HvalidA HvalidB)).
 Qed.
 
-Lemma memory_widen_upper ts vars a b : memory_valid vars a -> memory_valid vars b ->
-  memory_leb a (AM (cells_widen_with ts (env a) (env b)) (pairs_widen_with ts (relational a) (relational b)))=true /\
-  memory_leb b (AM (cells_widen_with ts (env a) (env b)) (pairs_widen_with ts (relational a) (relational b)))=true.
+Lemma memory_widen_upper limit ts vars a b : memory_valid vars a -> memory_valid vars b ->
+  memory_leb a (AM (cells_widen_with limit ts (env a) (env b)) (pairs_widen_with ts (relational a) (relational b)))=true /\
+  memory_leb b (AM (cells_widen_with limit ts (env a) (env b)) (pairs_widen_with ts (relational a) (relational b)))=true.
 Proof.
   intros Ha Hb;split;apply memory_leb_spec;split.
-  - intro x;cbn [env];rewrite get_widen_cell;apply (proj1(cell_widen_upper _ _ _)).
+  - intro x;cbn [env];rewrite get_widen_cell;apply (proj1(cell_widen_upper _ _ _ _)).
   - intros x y;cbn [relational];rewrite get_widen_pair;apply (proj1(@pair_widen_upper ts _ _
       (memory_get_pair_valid x y Ha) (memory_get_pair_valid x y Hb))).
-  - intro x;cbn [env];rewrite get_widen_cell;apply (proj2(cell_widen_upper _ _ _)).
+  - intro x;cbn [env];rewrite get_widen_cell;apply (proj2(cell_widen_upper _ _ _ _)).
   - intros x y;cbn [relational];rewrite get_widen_pair;apply (proj2(@pair_widen_upper ts _ _
       (memory_get_pair_valid x y Ha) (memory_get_pair_valid x y Hb))).
 Qed.
@@ -739,8 +746,8 @@ Proof.
   apply memory_join_upper with (vars:=vars);assumption.
 Qed.
 
-Lemma state_widen_upper ts vars a b : state_valid vars a -> state_valid vars b ->
-  Memory.leb a (Memory.widen_with ts a b)=true /\ Memory.leb b (Memory.widen_with ts a b)=true.
+Lemma state_widen_upper limit ts vars a b : state_valid vars a -> state_valid vars b ->
+  Memory.leb a (Memory.widen_with limit ts a b)=true /\ Memory.leb b (Memory.widen_with limit ts a b)=true.
 Proof.
   destruct a,b;intros Ha Hb;cbn [Memory.leb Memory.widen_with];try (split;try reflexivity;apply memory_leb_refl).
   apply memory_widen_upper with (vars:=vars);assumption.

@@ -57,7 +57,13 @@ def main():
         require("P2 (END, x, y)" in p.stdout, "independent reads may sum to 123")
         p = analyze("x:=0; repeat x:=x+1 while x<100", "-narrow")
         require(p.stdout.startswith("ABSENT"), p)
+        for options in [("-residue-limit", "1", "-residue-delay", "0"),
+                        ("-residue-limit", "1000000", "-residue-delay", "1000")]:
+            p = analyze("x:=0; repeat x:=x+1 while x<100", *options)
+            require(p.returncode == 0 and p.stdout.startswith("ABSENT"), p)
         for text, options in [("x:=", []), ("x:=123", ["-widen-delay", "-1"]),
+                              ("x:=123", ["-residue-limit", "-1"]),
+                              ("x:=123", ["-residue-delay", "-1"]),
                               ("x:=123", ["-narrow-rounds", "1001"]),
                               ("x:=123", ["-fuel", "0"])]:
             p = analyze(text, *options)

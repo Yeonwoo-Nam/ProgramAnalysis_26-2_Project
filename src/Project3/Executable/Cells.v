@@ -63,10 +63,10 @@ Definition cells_leb a b :=
   s_forall (fun x v => cell_leb v (get b x)) a &&
   s_forall (fun x v => cell_leb (get a x) v) b.
 
-Definition cell_widen_with ts a b := Cell (may_undef a || may_undef b)
-  (Scalar.widen_with ts (numbers a) (numbers b)) (union_locations (locations a) (locations b)).
+Definition cell_widen_with limit ts a b := Cell (may_undef a || may_undef b)
+  (Scalar.widen_with limit ts (numbers a) (numbers b)) (union_locations (locations a) (locations b)).
 
-Definition cells_widen_with ts a b := SMap.map2 (join_cell_options (cell_widen_with ts)) a b.
+Definition cells_widen_with limit ts a b := SMap.map2 (join_cell_options (cell_widen_with limit ts)) a b.
 
 (* Lemmas and theorems. *)
 
@@ -158,7 +158,7 @@ Proof.
     eapply cell_leb_sound; eauto.
 Qed.
 
-Lemma cell_widen_with_sound ts a b v : cell_mem a v \/ cell_mem b v -> cell_mem (cell_widen_with ts a b) v.
+Lemma cell_widen_with_sound limit ts a b v : cell_mem a v \/ cell_mem b v -> cell_mem (cell_widen_with limit ts a b) v.
 Proof.
   destruct v as [[z|x]|]; cbn [cell_mem cell_widen_with].
   - apply Scalar.widen_with_sound.
@@ -167,7 +167,7 @@ Proof.
   - apply Bool.orb_true_iff.
 Qed.
 
-Lemma cells_widen_with_sound ts a b m : cells_mem a m \/ cells_mem b m -> cells_mem (cells_widen_with ts a b) m.
+Lemma cells_widen_with_sound limit ts a b m : cells_mem a m \/ cells_mem b m -> cells_mem (cells_widen_with limit ts a b) m.
 Proof.
   intros H x. unfold cells_widen_with,get. rewrite SF.map2_1bis by reflexivity.
   destruct H as [H|H]; specialize (H x); unfold get in H;

@@ -9,6 +9,8 @@ let opt_tab = ref false
 let opt_tintp = ref false
 let opt_analyze = ref false
 let opt_widen_delay = ref 3
+let opt_residue_limit = ref 32
+let opt_residue_delay = ref 2
 let opt_narrow = ref true
 let opt_stats = ref false
 
@@ -24,6 +26,8 @@ let main () =
         Arg.Unit (fun _ -> opt_analyze := true),
         "Watercheck analyzer" );
       ("-widen-delay", Arg.Set_int opt_widen_delay, "updates before widening (default 3)");
+      ("-residue-limit", Arg.Set_int opt_residue_limit, "residue size ceiling on detected cycles (default 32)");
+      ("-residue-delay", Arg.Set_int opt_residue_delay, "cyclic residue-growth updates before aggressive widening (default 2)");
       ("-narrow", Arg.Set opt_narrow, "enable narrowing to stabilization (default on)");
       ("-no-narrow", Arg.Clear opt_narrow, "disable narrowing");
       ("-stats", Arg.Set opt_stats, "print analysis statistics to stderr");
@@ -46,6 +50,7 @@ let main () =
   (if !opt_analyze then
      let started = Unix.gettimeofday () in
      let result = Analyzer.analysis ~widen_delay:!opt_widen_delay
+         ~residue_limit:!opt_residue_limit ~residue_delay:!opt_residue_delay
          ~narrow:!opt_narrow pgm in
      print_endline (Verified_bridge.format result);
      if !opt_stats then
