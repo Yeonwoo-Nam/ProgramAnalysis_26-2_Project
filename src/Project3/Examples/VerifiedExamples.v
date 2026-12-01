@@ -1,0 +1,51 @@
+From DAnalyzer.Project3.Executable Require Import Soundness.
+From DAnalyzer.Project3.Skeleton Require Import Interpreter.
+Import ListNotations.
+Open Scope Z_scope.
+Open Scope string_scope.
+
+(* Definitions. *)
+
+Definition checked_empty r := match r with Checked _ [] _ _ => true | _ => false end.
+
+Definition checked_nonempty r := match r with Checked _ (_::_) _ _ => true | _ => false end.
+
+Definition zero_program := Assign 1 "x" (Lit 0).
+
+Definition marked_program := Assign 1 "x" (Lit 123).
+
+(* Lemmas and theorems. *)
+
+Example verified_zero_absence : checked_empty (analyze 63 3 false zero_program)=true.
+Proof.
+  cbn -[solve_loop]. unfold solve.
+  repeat (rewrite solve_loop_equation; cbn -[solve_loop]).
+  reflexivity.
+Qed.
+
+Example verified_watermark_candidate : checked_nonempty (analyze 63 3 false marked_program)=true.
+Proof.
+  cbn -[solve_loop]. unfold solve.
+  repeat (rewrite solve_loop_equation; cbn -[solve_loop]).
+  reflexivity.
+Qed.
+
+Example verified_width_failure : analyze 64 3 false marked_program=Unknown InvalidProgram.
+Proof. vm_compute. reflexivity. Qed.
+
+Example verified_missing_successor_rejected :
+  check_invariant 63 (compile marked_program End) (Normal 1) ["x"]
+    (put (PMap.empty abstract_memory) (Normal 1) (initial ["x"]))=false.
+Proof. vm_compute. reflexivity. Qed.
+
+Example verified_wrap_maximum : binary 63 Add 4611686018427387903 1 = -4611686018427387904.
+Proof. vm_compute. reflexivity. Qed.
+
+Example verified_reads_are_independent :
+  concrete_eval 63 empty (Binary Ne Input Input) [1;2]=Some(Int 1,[]).
+Proof. vm_compute. reflexivity. Qed.
+
+Example verified_repeat_body_first :
+  stopped (execute 8 63 (compile (Repeat 1 (Assign 2 "x" (Lit 7)) 3 (Lit 0)) End)
+    (Normal 1,empty) [])=Finished.
+Proof. vm_compute. reflexivity. Qed.

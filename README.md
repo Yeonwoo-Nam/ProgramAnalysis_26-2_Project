@@ -18,6 +18,8 @@ The lecture notes in [`doc/lecture slide/`](doc/lecture%20slide/) are from
 - Rocq 9.0.1 and Rocq Standard Library 9.0.0 (`rocq-core` and `rocq-stdlib` in opam).
 - Coq compatibility binaries 9.0.1 (`coq-core` in opam), used by the Makefile.
 - GNU Make and a Unix shell with standard utilities, including `find`, `sort`, and `cmp`.
+- Python 3.12 or newer for extraction provenance, tests, and packaging; GNU time
+  (`/usr/bin/time`) for native benchmarks.
 
 For an existing opam switch, install the tested Rocq packages with:
 
@@ -36,68 +38,186 @@ Verified with Rocq 9.0.1, Standard Library 9.0.0, OCaml 5.4.1, and GNU Make 4.4.
 
 ```sh
 make          # all definitions, proofs, and examples
-make core     # definitions and generic proofs
-make audit    # Print Assumptions and independent kernel checking
+make core     # all non-example theories, across both project groups
+make project12       # Project 1/2 plus shared arithmetic
+make project3        # Project 3 plus shared arithmetic; no Project12 dependency
+make audit-project12 # Project 1/2 assumptions and kernel checks
+make audit-project3  # Project 3 assumptions, kernel checks, dependency boundary
+make audit           # both audits
 make clean
 ```
 
 ## Watercheck (Project 3)
 
-The OCaml skeleton lives in `watercheck/`. It requires OCaml **5.3.0**,
-Dune **3.17 or newer**, and Menhir. Create a local opam switch so this
-compiler is selected for Watercheck independently of the Rocq toolchain:
+`watercheck -analyze` now runs the analyzer extracted from Rocq. The core models
+the supplied skeleton's initially empty, tagged memory, primitive comparisons,
+computed goto, and signed machine integer wrapping. On this 64-bit platform,
+source integers have 63 bits; abstract arithmetic uses Zarith.
+
+Watercheck requires OCaml **5.3.0**, Dune **3.17 or newer**, Menhir, and Zarith.
+Create its local switch once, independently of the Rocq toolchain:
 
 ```sh
 cd watercheck
 opam switch create . ocaml-base-compiler.5.3.0 --no-switch --no-install
 opam install . --deps-only --switch=.
+cd ..
 ```
 
 Run the switch-creation command only once per checkout. The local compiler and
 packages live in `watercheck/_opam/`; both `_opam/` and Dune's `_build/` are
 ignored by Git. `--no-switch` preserves the globally selected opam switch.
 
-Use `opam exec` to build and run with the local compiler, even if the current
-shell still has another switch on `PATH`:
+From the repository root, with the Rocq tools on `PATH`:
 
 ```sh
-opam exec --switch=. -- dune build
-opam exec --switch=. -- dune exec watercheck -- -pp -tab examples/4.d
-opam exec --switch=. -- dune exec watercheck -- -tintp examples/4.d
+make watercheck          # prove the core, regenerate OCaml, build natively
+make watercheck-check    # Project 3 proof audit, regeneration, native/CLI tests
+watercheck/_build/default/bin/main.exe -analyze -stats watercheck/examples/4.d
+watercheck/_build/default/bin/main.exe -analyze -no-narrow watercheck/examples/3.d
 ```
 
-`-pp` prints the labeled program, `-tab` prints the label table, and `-tintp`
-runs the concrete interpreter. Example 3 reads one integer from standard input:
+`-analyze` returns `ABSENT` or `MAYBE` for every valid program. `ABSENT`
+excludes both watermark properties at every reachable point. `MAYBE` lists
+possible P1 variables and P2 pairs; these are possible watermarks, not witnesses.
+`UNKNOWN: invalid-program` is reserved for an invalid formal input (unsupported
+width, duplicate labels, or out-of-range literals). Syntax errors are CLI errors.
+P1 means `x mod 260401 = 123`; P2 means two distinct integer variables have
+mathematical sum 123. Analysis includes execution prefixes, including programs
+that later fault; absence does not assert fault freedom or program termination.
+
+`-widen-delay N` delays threshold widening (default 3). Interval narrowing runs
+to stabilization by default. `-no-narrow` disables it; `-narrow` explicitly
+enables it. Neither flag takes a round count.
+`-stats` prints updates, widening count, candidate count, and elapsed time.
+During widening, each modulus component becomes `RAll` when its union contains
+more than **32 distinct residues** (`Scalar.residue_widen_limit`). The limit is
+applied after deduplication, independently for the two moduli. Ordinary joins
+are unchanged; interval and congruence information is retained.
+
+Both analysis phases terminate without fuel or a step limit.
+[`WideningLaws.v`](src/Project3/Executable/WideningLaws.v) proves that the actual
+threshold/product widening decreases a well-founded descriptor rank.
+[`Solver.v`](src/Project3/Executable/Solver.v) combines that rank with the finite
+widening delay and queue length. [`SolverCorrect.v`](src/Project3/Executable/SolverCorrect.v)
+proves that the completed worklist satisfies the independent invariant checker.
+The solver uses the proved widening directly, without a runtime progress guard
+or an invariant-rejection result.
+
+[`Narrowing.v`](src/Project3/Executable/Narrowing.v) replaces infinite interval
+endpoints with finite incoming bounds, keeping finite endpoints and the other
+domain components fixed. Its structural measure strictly decreases until the
+narrowing step stabilizes modulo inclusion. Reachable-state coverage is proved
+directly through this descent; the narrowed map is not assumed to pass the
+one-step inductiveness checker. No runtime validation/rejection branch is used.
+The concrete test oracle has a separate execution budget because source programs
+can loop forever.
+
+The existing `-pp`, `-tab`, and `-tintp` options remain available. Example 3's
+concrete execution reads one integer:
 
 ```sh
-printf '0\n' | opam exec --switch=. -- dune exec watercheck -- -tintp examples/3.d
+printf '0\n' | watercheck/_build/default/bin/main.exe -tintp watercheck/examples/3.d
 ```
 
-Setup verified with OCaml 5.3.0, Dune 3.24.1, and Menhir 20260209:
-`dune build` succeeded, all four concrete examples matched their expected final
-memories (input `0` for example 3), and `-pp -tab` succeeded on example 4.
+The four supplied examples produce `ABSENT`, `ABSENT`, `MAYBE`, and `MAYBE`.
+See the [implementation plan](doc/project3/project3_plan.md),
+[evaluation and verification record](doc/project3/evaluation.md), and
+[reproducible measurements](doc/project3/benchmark_results.json).
 
-The abstract analyzer is still a skeleton: `-analyze` reaches an unimplemented
-function. Successful builds and concrete example runs validate the build setup;
-they do not validate the abstract analysis.
+`make watercheck-package` checks Project 3 and creates
+`_build/watercheck-source.tar.gz`, including fresh generated `.ml/.mli`, source
+hashes, shared/Project 3 proofs, and build instructions. Project 1/2 sources are
+excluded. The package check also proves and re-extracts the core in isolation
+with no `src/Project12/` directory. After unpacking, `dune build` inside
+`watercheck/` needs only the OCaml dependencies; Rocq is needed to regenerate
+or audit the core. Generated files are ignored during development and must be
+regenerated with `make watercheck` before the first Dune build in a clean checkout.
+
+The public soundness and totality theorems in [Soundness.v](src/Project3/Executable/Soundness.v) are closed
+under the global context and checked by `make audit-project3`. The source-level claim
+also trusts the skeleton parser/labeler, the structural OCaml bridge, Rocq
+extraction and its standard mappings, OCaml, and Zarith. The handwritten wrapper
+does not implement analysis decisions. The extracted concrete interpreter is a
+bounded test oracle, separate from the production solver.
+
+### Benchmarks
+
+From the repository root, with the Rocq tools on `PATH` and the Watercheck local
+opam switch configured as above, run:
+
+```sh
+make watercheck-check      # verify proofs and run tests
+make watercheck-benchmark  # build and benchmark the native analyzer
+```
+
+The benchmark runner requires Linux (`/proc/cpuinfo` and `/proc/meminfo`) and
+GNU time at `/usr/bin/time`. It runs ten cases (the four supplied examples and
+six synthetic programs), each with narrowing off and on, using five
+fresh native processes per setting. It prints progress and overwrites
+[`doc/project3/benchmark_results.json`](doc/project3/benchmark_results.json)
+with raw runs, medians, phase timings, allocation statistics, peak RSS, and
+machine/toolchain metadata.
+
+After building the benchmark executable with `make watercheck-benchmark`,
+customize the repetition count and output location with:
+
+```sh
+python3 scripts/benchmark_watercheck.py \
+  --repetitions 20 \
+  --output /tmp/watercheck-benchmarks.json
+```
+
+To measure one custom `.d` program and print phase timings and allocation
+statistics as JSON, run:
+
+```sh
+watercheck/_build/default/tests/checks.exe --benchmark path/to/program.d false
+```
+
+The final argument enables narrowing (`true`) or disables it (`false`). This direct invocation
+produces one measurement; the Python runner adds repetitions, peak RSS, and
+report metadata.
 
 ## Sources
 
 | Directory | Contents |
 | --- | --- |
-| `src/Foundations/` | Predicate sets, CPOs, least fixed points, and the Kleene theorem. |
-| `src/Language/` | Syntax, concrete transitions, and the collecting interpreter. |
-| `src/Abstract/` | The shared domain record, both abstract analyses, and soundness. |
-| `src/Watermark/` | Residue sets, interval/congruence template constraints, the Project 2 domain instance, and watermark absence proofs. |
-| `src/Examples/` | Domain instances, proved semantic examples, an end-to-end watermark certificate, and the assumptions audit. |
+| `src/Common/` | Reused constructive residue, interval, and congruence arithmetic and proofs; shared by both project groups. No dependency on either group's language or analysis. |
+| `src/Project12/` | Project 1/2 foundations, language, abstract analyses, classical abstraction/domain specifications, and regression proofs. Excluded from Project 3 extraction. |
+| `src/Project3/Skeleton/` | Skeleton-matching syntax, tagged partial-memory semantics, CFG, word arithmetic, and proved test oracle. |
+| `src/Project3/Executable/` | Finite-map abstract domain, refined filters, worklist solver with proved stabilization, independent invariant checker, and public executable soundness theorems. |
+| `src/Project3/Examples/` | Project 3 computed regressions and its separate assumptions audit; not extraction roots. |
+| `extraction/`, `watercheck/` | Extraction configuration, generated core, and the OCaml CLI. |
 
-Arithmetic and operator definitions are executable. Classical choice is used
+Project 3 reuses arithmetic developed for Project 2 through `src/Common/`; it
+does not import the old Project 1/2 language, CPO framework, or abstract
+interpreter. `make watercheck-extract` builds only Common and Project 3 core
+theories. Rocq erases proofs and extracts the computational dependency closure
+of the entry points in `extraction/ExtractWatercheck.v`, rather than every
+definition in those source files. The concrete oracle is an explicit test entry
+point in the generated library; it is not called by the production analyzer.
+
+`python3 scripts/rocq_dependencies.py` lists the actual extraction file closure;
+`--check` rejects any Project12 import. The extraction manifest records that
+closure and hashes only relevant proof/build/interface sources. Merely moving
+files was insufficient: scalar descriptors/classification and constructive
+numeric proofs were factored out of the old mixed specification modules.
+
+Within `src/Project3/`, each definition/proof file puts `(* Definitions. *)`
+first and `(* Lemmas and theorems. *)` afterward. Constructive proofs that form
+part of executable definitions (decidable equality and solver termination
+obligations) stay attached to those definitions. `Examples/Assumptions.v` is an
+audit-only file. This organization does not introduce extra Rocq sections or
+change the extracted implementation.
+
+In the Project 1/2 specification, classical choice is used
 to select descriptor abstractions of arbitrary predicate sets; arbitrary joins
 use those abstractions. The assumptions audit reports these dependencies
 explicitly. No proof is admitted, and no finite-height or widening assumption
 is required.
 
-Expressions provide `ESub`, `EEq`, `ENeq`, `ELe`, `EGt`, and `EGe` as
+The original Project 1/2 expressions provide `ESub`, `EEq`, `ENeq`, `ELe`, `EGt`, and `EGe` as
 abbreviations for the core arithmetic and `<` expressions. Scoped notation
 supports `+`, `*`, unary `-`, `<`, and all six derived operators, for example
 `(EVar X <= EInt 3)%expr`. Abbreviations can occur at any depth, as in
@@ -108,28 +228,28 @@ meaning when each operand has a unique value in the current memory, including
 all expressions without `ERead`. Both expansions duplicate their operands:
 copied reads are independent, and `<>` can then also return `2`.
 
-Project 2 follows the write-up in seven modules under `src/Watermark/`.
-`make audit` checks these modules and the examples with `Print Assumptions`
-and `coqchk`.
+Project 2 follows the write-up under `src/Project12/Watermark/`, re-exporting
+shared arithmetic from `src/Common/`. `make audit-project12` checks these modules
+and their examples with `Print Assumptions` and `coqchk`.
 
 ## Definition and theorem locations
 
-| Part | Declaration | File and line |
+| Part | Declaration | File |
 | --- | --- | --- |
-| Program syntax | `Program` | [src/Language/Syntax.v:69](src/Language/Syntax.v#L69) |
-| Expression sugar | `ESub`, `EEq`, `ENeq`, `ELe`, `EGt`, `EGe` | [src/Language/Syntax.v:15](src/Language/Syntax.v#L15) |
-| Exercise 1: collecting semantics | `Reach` | [src/Language/Semantics.v:95](src/Language/Semantics.v#L95) |
-| Exercise 1: abstract semantics | `Reach_sharp` | [src/Abstract/Transition.v:114](src/Abstract/Transition.v#L114) |
-| Exercise 1: soundness theorem | `reachability_sound` | [src/Abstract/TransitionSound.v:68](src/Abstract/TransitionSound.v#L68) |
-| Exercise 2: collecting interpreter | `outputs` | [src/Language/Interpreter.v:42](src/Language/Interpreter.v#L42) |
-| Exercise 2: abstract interpreter | `outputs_sharp` | [src/Abstract/Interpreter.v:35](src/Abstract/Interpreter.v#L35) |
-| Exercise 2: interpreter soundness theorem | `outputs_sound` | [src/Abstract/InterpreterSound.v:69](src/Abstract/InterpreterSound.v#L69) |
+| Program syntax | `Program` | [src/Project12/Language/Syntax.v](src/Project12/Language/Syntax.v) |
+| Expression sugar | `ESub`, `EEq`, `ENeq`, `ELe`, `EGt`, `EGe` | [src/Project12/Language/Syntax.v](src/Project12/Language/Syntax.v) |
+| Exercise 1: collecting semantics | `Reach` | [src/Project12/Language/Semantics.v](src/Project12/Language/Semantics.v) |
+| Exercise 1: abstract semantics | `Reach_sharp` | [src/Project12/Abstract/Transition.v](src/Project12/Abstract/Transition.v) |
+| Exercise 1: soundness theorem | `reachability_sound` | [src/Project12/Abstract/TransitionSound.v](src/Project12/Abstract/TransitionSound.v) |
+| Exercise 2: collecting interpreter | `outputs` | [src/Project12/Language/Interpreter.v](src/Project12/Language/Interpreter.v) |
+| Exercise 2: abstract interpreter | `outputs_sharp` | [src/Project12/Abstract/Interpreter.v](src/Project12/Abstract/Interpreter.v) |
+| Exercise 2: interpreter soundness theorem | `outputs_sound` | [src/Project12/Abstract/InterpreterSound.v](src/Project12/Abstract/InterpreterSound.v) |
 | --- | --- | --- |
-| Project 2: abstract memory | `WaterMemory` | [src/Watermark/AbstractMemory.v:118](src/Watermark/AbstractMemory.v#L118) |
-| Project 2: expression evaluation | `eval_expr` | [src/Watermark/Operators.v:151](src/Watermark/Operators.v#L151) |
-| Project 2: expression soundness | `eval_expr_sound` | [src/Watermark/OperatorProperty.v:343](src/Watermark/OperatorProperty.v#L343) |
-| Project 2: memory operators | `assign_op`, `store_op`, `assume_op`, `target_op` | [src/Watermark/Operators.v:172](src/Watermark/Operators.v#L172) |
-| Project 2: operator soundness | `assign_op_sound`, `store_op_sound`, `assume_op_sound`, `target_op_sound` | [src/Watermark/OperatorProperty.v:378](src/Watermark/OperatorProperty.v#L378) |
-| Project 2: domain instance | `specification_domain` | [src/Watermark/Domain.v:20](src/Watermark/Domain.v#L20) |
-| Project 2: invariant certificate soundness | `checked_invariant_absence` | [src/Watermark/Domain.v:62](src/Watermark/Domain.v#L62) |
+| Project 2: abstract memory | `WaterMemory` | [src/Project12/Watermark/AbstractMemory.v](src/Project12/Watermark/AbstractMemory.v) |
+| Project 2: expression evaluation | `eval_expr` | [src/Project12/Watermark/Operators.v](src/Project12/Watermark/Operators.v) |
+| Project 2: expression soundness | `eval_expr_sound` | [src/Project12/Watermark/OperatorProperty.v](src/Project12/Watermark/OperatorProperty.v) |
+| Project 2: memory operators | `assign_op`, `store_op`, `assume_op`, `target_op` | [src/Project12/Watermark/Operators.v](src/Project12/Watermark/Operators.v) |
+| Project 2: operator soundness | `assign_op_sound`, `store_op_sound`, `assume_op_sound`, `target_op_sound` | [src/Project12/Watermark/OperatorProperty.v](src/Project12/Watermark/OperatorProperty.v) |
+| Project 2: domain instance | `specification_domain` | [src/Project12/Watermark/Domain.v](src/Project12/Watermark/Domain.v) |
+| Project 2: invariant certificate soundness | `checked_invariant_absence` | [src/Project12/Watermark/Domain.v](src/Project12/Watermark/Domain.v) |
 | --- | --- | --- |

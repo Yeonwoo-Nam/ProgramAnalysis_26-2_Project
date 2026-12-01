@@ -1,0 +1,3 @@
+(test
+ (name checks)
+ (libraries watercheck watercheck_verified_core zarith unix))

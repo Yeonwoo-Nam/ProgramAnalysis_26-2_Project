@@ -1,6 +1,8 @@
 # Project 3: a verified Watercheck executable
 
-Date: 2026-11-30. Status: proposed implementation plan.
+Date: 2026-11-30. Status: implemented and validated baseline. The design below
+records the intended architecture; the implementation choices and measured
+limits are recorded here and in [evaluation.md](evaluation.md).
 
 ## 1. Objective and scope
 
@@ -25,26 +27,74 @@ Success means:
 - The analyzer covers every successful execution prefix of the agreed source
   semantics, including initial and final memories.
 - Every reported watermark absence follows from a checked Rocq theorem.
-- Fuel exhaustion, malformed input, validation failure, and runtime failure
-  cannot be presented as watermark absence.
+- Valid inputs always produce ABSENT or MAYBE. Malformed inputs and runtime
+  failures cannot be presented as watermark absence.
 - The computational core extracts without unresolved informative axioms.
 - The extracted code builds with the skeleton's OCaml 5.3.0 toolchain.
 - Tests and measurements explain correctness, precision, time, and memory.
 
-This plan does not claim that the current formalization already verifies the
-OCaml skeleton. Semantic alignment and the executable soundness theorem are
-implementation work.
+The executable core is implemented in `src/Project3/Skeleton/` and `src/Project3/Executable/`.
+`analyze_checked_sound` proves reachable-state coverage, and
+`analyze_absence_sound` proves absence when the checked candidate list is empty.
+Both are closed under the global context. This claim is about the formal AST
+semantics; the source parser, bridge, extraction, and runtime remain within the
+trust boundary described in Section 9.3.
+
+Rocq sources are separated by dependency: `src/Common/` contains reusable
+constructive arithmetic from Project 2, `src/Project12/` contains the old
+specifications/framework/proofs, and `src/Project3/` contains the new model and
+analyzer. Project 3 imports Common and has no Project12 dependency. Classical
+abstraction and legacy source-language operators remain in Project12; they are
+not required to build or extract Watercheck. Project 1/2 reuse the same Common
+definitions. The `coqdep` closure check, separate build/audit targets, and an
+isolated extraction test enforce this boundary; see the evaluation report.
+
+Delivered implementation choices:
+
+- Standard-library AVL maps store cells, relations, and invariant states. Native
+  strings are retained as keys; identifier interning and canonical-pair storage
+  are deferred optimizations. There are two scalar descriptors for each ordered
+  variable pair, including self-pairs, plus each variable's numeric descriptor.
+- Residue lists are deduplicated. Widening replaces each component above 32
+  distinct residues with `RAll`; ordinary joins preserve all residues. Products
+  above 4096 input pairs conservatively become full residue sets, keeping their
+  interval/congruence information.
+  Bounded intervals of width at most 256 support finite residue reduction.
+  The temporary Cartesian product is bounded by the cap; streaming arithmetic
+  and bitsets remain optional improvements.
+- Direct copies preserve relational templates; identical-variable addition,
+  subtraction, and comparisons have exact rules. Other expressions use proved
+  structural transfers. General affine normalization/substitution is a precision
+  extension; unsupported correlations are conservatively recomputed or forgotten.
+  Independent reads are never identified. Faulting steps have no successor,
+  while their already reached prefix states remain covered.
+- F1–F4 filters are implemented, including guarded relational projection,
+  interval/congruence alignment, backward arithmetic under a proved no-overflow
+  test, and separately normalized alias branches before joining.
+- A well-founded stabilization rank terminates the queued solver without fuel.
+  Delayed threshold widening uses source constants and word bounds, with a
+  direct proof of strict rank decrease. The worklist result is proved to satisfy
+  the independent checker, which enumerates every CFG point. Interval narrowing
+  is proved reductive, preserves reachable states directly, and stabilizes by a
+  finite structural measure. Neither phase uses fuel or rejects computed invariants.
+- `make watercheck`, `make watercheck-check`, `make watercheck-benchmark`, and
+  `make watercheck-package` provide regeneration, validation, evaluation, and a
+  standalone OCaml source archive. No Menhir package version constraint was added.
+
+The available four supplied programs, semantic/certificate regressions, and
+native benchmarks have been evaluated. No additional TA suite has been supplied;
+the evaluation report does not claim results for unavailable programs.
 
 ## 2. Starting point
 
 | Existing component | Reuse and required work |
 | --- | --- |
-| [`src/Foundations/`](../../src/Foundations/) | Keep predicate sets, orders, and mathematical fixed points as specification tools. |
-| [`src/Language/`](../../src/Language/) | Reference language and collecting semantics; add a model matching the skeleton before transferring its claims. |
-| [`src/Abstract/TransitionSound.v`](../../src/Abstract/TransitionSound.v) | Reuse the invariant-closure proof pattern. Its current theorem is specialized to total integer memories. |
-| [`src/Watermark/Numeric.v`](../../src/Watermark/Numeric.v) | Reuse interval/congruence arithmetic and soundness lemmas where their hypotheses and integer meanings apply. |
-| [`src/Watermark/Operators.v`](../../src/Watermark/Operators.v) | Reference for affine evaluation, assignments, filters, and pointer operations. Adapt to tags, undefined cells, and wrapping arithmetic. |
-| [`src/Watermark/Domain.v`](../../src/Watermark/Domain.v) | Reference for P1/P2 exclusion and `checked_invariant_absence`. |
+| [`src/Project12/Foundations/`](../../src/Project12/Foundations/) | Keep predicate sets, orders, and mathematical fixed points as specification tools. |
+| [`src/Project12/Language/`](../../src/Project12/Language/) | Reference language and collecting semantics; add a model matching the skeleton before transferring its claims. |
+| [`src/Project12/Abstract/TransitionSound.v`](../../src/Project12/Abstract/TransitionSound.v) | Reuse the invariant-closure proof pattern. Its current theorem is specialized to total integer memories. |
+| [`src/Common/Numeric.v`](../../src/Common/Numeric.v) | Interval/congruence arithmetic and constructive soundness lemmas factored out of the old Project 2 module. |
+| [`src/Project12/Watermark/Operators.v`](../../src/Project12/Watermark/Operators.v) | Reference for affine evaluation, assignments, filters, and pointer operations. Adapt to tags, undefined cells, and wrapping arithmetic. |
+| [`src/Project12/Watermark/Domain.v`](../../src/Project12/Watermark/Domain.v) | Reference for P1/P2 exclusion and `checked_invariant_absence`. |
 | [`watercheck/lib/`](../../watercheck/lib/) | Preserve the parser and surface syntax; replace the analysis TODOs with calls to the extracted core. |
 | [`watercheck/examples/`](../../watercheck/examples/) | Four initial smoke tests; additional cases and the TA suite are still needed. |
 
@@ -184,23 +234,26 @@ Gallina. Validate labels, bounds, and program structure after conversion; checks
 reduce assumptions about malformed input but do not prove that the parser or
 adapter preserved the source program's meaning.
 
-Proposed modules, with names subject to adjustment during implementation:
+Implemented modules:
 
 | Location | Responsibility |
 | --- | --- |
-| `src/Skeleton/Syntax.v` | Skeleton-shaped syntax, primitive operators, tagged points, finite variable support, and program validation. |
-| `src/Skeleton/Semantics.v` | Partial tagged memory, word operations, input relation, faults, steps, and inductive reachability. |
-| `src/Skeleton/ControlFlow.v` | Executable CFG construction and dispatch; prove coverage of every concrete step. |
-| `src/Executable/Scalar.v` | Reused or adapted computable interval/congruence operations with no classical runtime dependency. |
-| `src/Executable/Residues.v` | Canonical finite residue operations and representation invariants. |
-| `src/Executable/Memory.v` | Finite abstract cells, conditional relational templates, joins, inclusion tests, and widening. |
-| `src/Executable/Expression.v` | Forward abstract source-expression evaluation and mathematical affine/template evaluation. |
-| `src/Executable/Filter.v` | Backward expression constraints, true/false filters, and their soundness proofs. |
-| `src/Executable/Transfer.v` | Statement transfers, using the expression and filter modules. |
-| `src/Executable/Solver.v` | Total, fuel-bounded worklist candidate generation. |
-| `src/Executable/Check.v` | Boolean program/invariant checks and their soundness proofs. |
-| `src/Executable/Watermarks.v` | P1/P2 exclusion, candidate enumeration, and result classification. |
-| `src/Executable/Soundness.v` | Composition from accepted results to concrete reachability and absence theorems. |
+| `src/Project3/Skeleton/Syntax.v` | Skeleton-shaped syntax, primitive operators, tagged points, finite variable support, and program validation. |
+| `src/Project3/Skeleton/Semantics.v` | Partial tagged memory, word operations, input relation, faults, steps, and inductive reachability. |
+| `src/Project3/Skeleton/ControlFlow.v` | Executable CFG construction and dispatch; prove coverage of every concrete step. |
+| `src/Project3/Executable/Scalar.v` | Reused or adapted computable interval/congruence operations with no classical runtime dependency. |
+| `src/Project3/Executable/Cells.v` | Partial tagged abstract cells and AVL maps. Residue normalization and capped operations live in `Scalar.v`, reusing `src/Common/Residues.v`. |
+| `src/Project3/Executable/Memory.v` | Finite abstract cells, conditional relational templates, joins, inclusion tests, and widening. |
+| `src/Project3/Executable/Expression.v` | Forward abstract source-expression evaluation with safe identical-variable rules. |
+| `src/Project3/Executable/Filter.v`, `Backward.v` | Constant/pair filters, product reduction, backward expression constraints, and soundness/reductiveness proofs. |
+| `src/Project3/Executable/Transfer.v` | Statement transfers, using the expression and filter modules. |
+| `src/Project3/Executable/Stabilization.v` | Descriptor ranks and well-founded order lemmas. |
+| `src/Project3/Executable/DomainLaws.v`, `WideningLaws.v`, `DomainClosure.v` | Order laws, actual widening progress, and domain/transfer representation preservation. |
+| `src/Project3/Executable/Solver.v`, `SolverCorrect.v` | Worklist iteration with proved stabilization and direct invariant correctness. |
+| `src/Project3/Executable/Narrowing.v` | Interval narrowing, sandwich/descent laws, structural stabilization, and reachable-state coverage. |
+| `src/Project3/Executable/Check.v` | Boolean program/invariant checks and their soundness proofs. |
+| `src/Project3/Executable/Watermarks.v` | P1/P2 exclusion, candidate enumeration, and result classification. |
+| `src/Project3/Executable/Soundness.v` | Composition from accepted results to concrete reachability and absence theorems. |
 | `extraction/ExtractWatercheck.v` | Narrow extraction roots and audited representation mappings. |
 | `watercheck/verified_core/` | Generated OCaml and its Dune library declaration. |
 | `watercheck/lib/verified_bridge.ml` | Conversion between skeleton syntax and the extracted interface. |
@@ -212,6 +265,10 @@ a side effect of compiling every theory.
 The executable implementation is Gallina. The generated analyzer is never
 optimized by manually editing its OCaml output. Move improvements into the
 Gallina implementation, prove the relevant properties, and regenerate.
+
+Each Project 3 definition/proof file groups definitions before lemmas and
+theorems. Construction proofs required by executable definitions remain attached
+to them; the assumptions-audit file contains only audit commands.
 
 ## 5. Abstract domain and efficient representations
 
@@ -247,25 +304,23 @@ states must not accidentally discard either path.
 ### 5.2 Concrete executable choices
 
 Use a verified finite-map implementation from the standard library as the first
-memory/state representation. Intern variable names and program points into
-compact identifiers in Gallina, retaining a source-name table for output.
-Canonicalize pairs once. Precompute variable support, points, templates, and
-which templates each assignment can affect.
+memory/state representation. The baseline keeps string keys and tagged integer
+point keys, and initializes ordered pairs once. Interning, canonical-pair storage,
+and an index of affected templates are later optimizations. The current transfer
+preserves unaffected descriptors while mapping over relation entries.
 
 Collect assignment targets, variable occurrences, dereference bases, and every
-address literal's target into the variable universe. Prove that execution from
-empty memory cannot initialize a cell outside this universe: locations originate
-in program address literals, and integer input cannot manufacture a location.
-This support lemma justifies finite memory and points-to representations and
-ensures that watermark checks cover every initialized variable.
+address literal's target into the variable universe. The baseline's concretization
+covers **all** variable names: missing cells mean undefined, and
+`integer_binding` proves that any concrete initialized integer at a covered point
+has a stored abstract binding. Thus watermark coverage does not rely on a separate
+finite-support assumption or an unproved name-interning correspondence.
 
-Use canonical residue sets with explicit empty and full cases. Sorted unique
-lists are an acceptable first representation because their cardinalities are
-bounded by their moduli. Normalize after construction and use streaming
-insertion/union during arithmetic, so products do not first allocate a list of
-every operand pair. Repeated joins must not accumulate duplicate residues.
-The existing `xs ++ ys` representation is a specification/reference operation,
-not the intended final executable union.
+Use residue sets with explicit empty and full cases. The baseline deduplicates
+lists after construction and joins; its conservative product cap bounds temporary
+pair allocation. Streaming union/insertion can replace this implementation if
+profiling justifies the additional proof work. Repeated joins do not accumulate
+duplicate residues.
 
 If profiling identifies residue operations as a bottleneck, refine this module
 to bounded bitsets and prove its decoding relation. Native-word representations
@@ -278,7 +333,8 @@ per update and retain unchanged map entries by structural sharing. Normalize
 descriptors sufficiently that semantic stabilization is detectable without
 unbounded representation growth.
 
-With `v` variables, the full template set contains `v^2` descriptors. For `p`
+The canonical design needs `v^2` descriptors. The baseline stores `2*v^2` pair
+descriptors plus `v` numeric descriptors for `v` variables. For `p`
 program points, dense invariant storage therefore has a `p * v^2` descriptor
 cost, before accounting for descriptor sizes. Sparse maps and sharing can reduce
 actual use, but the domain's worst-case relational cost remains quadratic.
@@ -308,11 +364,11 @@ Evaluate primitive comparisons directly, preserving single evaluation of each
 operand. Arithmetic uses the source word semantics from Section 3. Abstract
 location values never enter integer arithmetic.
 
-Normalize affine expressions with separate atoms for independent input
-occurrences. Variable cancellation is permitted with the required numeric
-meaning; unrelated reads cannot be identified. Track possible faults separately
-from successful value results, and never use a fault to erase already-reached
-states.
+The baseline uses structural evaluation plus identical-variable rules and exact
+copies. A later general affine normalizer must use separate atoms for independent
+input occurrences. Variable cancellation requires the appropriate numeric meaning;
+unrelated reads cannot be identified. The current analyzer makes no fault-freedom
+claim and never erases already reached states because a later operation faults.
 
 Distinguish two evaluators:
 
@@ -324,9 +380,9 @@ even when evaluating the source expression `x+y` would overflow. Plain AST
 substitution through a wrapping source operator is not a sufficient
 implementation of template assignment.
 
-The first relational assignment implementation should use exact copy/constant
-rules and affine substitution on paths where no overflow is proved. Where that
-proof is unavailable, conservatively recompute affected templates from the
+The first relational assignment implementation uses exact copy/constant
+rules. Affine substitution on paths where no overflow is proved is a later
+precision extension. Currently it conservatively recomputes affected templates from the
 post-assignment value and the other cells, or forget those constraints. Preserve
 unaffected templates. Prove the resulting transfer against concrete assignment,
 including mixed tags and undefined values.
@@ -518,125 +574,111 @@ these work end to end. Use the same filters for conditionals, ghost tests, and
 applicable computed-goto target equalities. A precision improvement must keep
 the semantic contract and the final checker intact.
 
-## 7. Candidate solver and certification
+## 7. Total worklist analysis and narrowing
 
-### 7.1 Total candidate generation
+### 7.1 Ascending worklist
 
-Implement a worklist in Gallina with explicit fuel. Store one abstract memory
-per point, initialize entry with the abstract empty memory, and initialize other
-points to unreachable. For each pending point:
+The Gallina solver runs until the queue is empty. Entry contains the abstract
+empty memory; other points are initially unreachable. For each pending point:
 
 1. Compute abstract successor contributions.
-2. Join each contribution into its destination.
-3. Apply the widening policy where appropriate.
-4. Requeue destinations whose abstract states increased.
+2. Ignore a contribution already included at its destination.
+3. During the finite widening delay, join and increment the update count.
+4. Thereafter, apply the actual threshold/product widening.
+5. Requeue changed destinations, suppressing duplicate queue entries.
 
-Use a queue with duplicate suppression. A two-list queue plus a finite pending
-set is a simple first implementation. Count worklist pops as fuel consumption,
-so a positive amount of candidate work consumes fuel even when no state changes.
-Use finite iteration inside each pop.
+`Stabilization.v` defines a lexicographic rank with binary coordinates. Its
+components track unreachable states, bottom/singleton descriptor phases,
+threshold interval bounds, congruence moduli, missing residues, undefined flags,
+and missing pointer targets. `DomainLaws.v`, `WideningLaws.v`, and
+`DomainClosure.v` prove the order laws, strict widening progress, and preservation
+of finite support and representation validity. `state_widen_decreases` and
+`widening_stabilizes` apply to the unmodified widening operator: there is no
+runtime rank guard, rank-zero shortcut, or solver fallback. Residue widening
+saturates each canonical union above 32 distinct residues to `RAll`, independently
+for each modulus. Ordinary joins retain all residues. Coverage, the cardinality
+bound, and rank progress are proved for this operator.
 
-Represent fuel, identifiers, and large statistics counters with binary numbers
-or a bounded representation with justified bounds. Avoid allocating a unary
-`nat` proportional to the requested fuel. Termination proofs can use a natural
-measure in `Prop` without making that unary measure runtime data.
+`Solver.v` combines remaining widening delay with these ranks, sums them over
+the finite CFG universe, and uses queue length as the final lexicographic
+coordinate. Every update strictly decreases the combined point rank; a pop
+without updates shortens the queue. `work_order_wf` justifies recursion and
+`solve_stabilizes` proves queue exhaustion. No analysis fuel parameter exists.
+The concrete test oracle retains its own execution budget for diverging programs.
 
-Start with delayed interval widening at every destination after a documented
-number of increases. This covers cycles introduced by arbitrary gotos without
-requiring an SCC implementation in the first release. Residue and points-to
-components use finite joins; congruence components use sound joins. Improve the
-widening policy and add the optional narrowing phase in Section 7.4 after the
-checked baseline and useful guard refinements work.
+### 7.2 Direct correctness and independent checker
 
-Fuel makes the Gallina solver total without a convergence proof for the chosen
-schedule. Fuel exhaustion returns `Unknown FuelExhausted`; an intermediate
-invariant is not silently accepted. This does not promise completion within
-physical memory or wall-clock limits.
+`SolverCorrect.v` proves queue consistency, monotone growth of the stored
+states, entry coverage, and this worklist invariant: every CFG point is either
+queued or all its outgoing contributions are covered at their destinations.
+A source change requeues that source. Contributions from an unchanged source
+remain covered as destination states grow. This proof does not require transfer
+monotonicity. Once the queue is empty, `solve_correct` proves
+`check_invariant ... (current (solve ...)) = true`.
 
-### 7.2 Independent invariant validation
-
-After candidate generation, run a Gallina checker which verifies:
-
-- Program, configuration, and representation well-formedness.
-- The initial memory is included at entry.
-- For every program point and every abstract successor contribution, that
-  contribution is included in the candidate state at the destination.
-
-The checker constructs successors itself from the validated program and the
-candidate state. It must not trust a solver-supplied edge list, processed-node
-list, or claim that an empty worklist proves closure. Missing invariant entries
-have an explicit default, and every legitimate point is enumerated.
-
-Prove acceptance implies inductiveness. Induct on concrete reachability to
-obtain coverage of every reachable memory. The existing `invariant_sound` and
-`checked_invariant_absence` are models for this argument; their current
-specialization to total integer memory prevents direct reuse unchanged. Extract
-a generic reachability-invariant lemma or prove its skeleton-model counterpart.
-The runtime proof need not construct classical abstractions or infinite joins.
-
-The solver and checker are both extracted. Candidate generation does not need
-its own convergence theorem for accepted-result soundness. Widening and join
-laws are still proved to support meaningful solver behavior, representation
-invariants, and precision reasoning.
+The independent Gallina checker verifies entry coverage and every abstract
+successor obligation by enumerating the CFG itself. Its soundness theorem gives
+coverage of concrete reachability. It remains available for diagnostics, tests,
+and benchmarks. Production analysis needs no runtime acceptance/rejection test:
+correctness of its solver result is proved for all scoped programs.
 
 ### 7.3 Result interface
 
-Use a result type that preserves the distinction between a checked result and
-failure. A proposed shape is:
+The formal result type has only these cases:
 
 ```text
-AnalysisResult :=
-  InvalidProgram(reason)
-| Unknown(reason)
-| Checked(invariant, candidates, statistics)
-
+AnalysisResult := Unknown(InvalidProgram)
+                | Checked(invariant, candidates, statistics)
 Candidate := P1Candidate(point, variable)
            | P2Candidate(point, variable, distinct_variable)
 ```
 
-Only checked invariants feed candidate enumeration. `Checked` with no candidates
-means verified absence of both properties. A nonempty candidate list means the
-analysis cannot exclude a watermark; it is not a concrete witness or an ownership
-proof. Results can additionally report P1 and P2 exclusions separately.
+`analyze_valid_total` proves every valid program returns `Checked`.
+`analyze_unknown_iff_invalid` characterizes `Unknown` exactly by failed input
+validation. There is no `InvariantRejected` or convergence-failure constructor.
+`Checked` with no watermark candidates prints `ABSENT`; a nonempty list prints
+`MAYBE`. Candidates describe possible watermark locations, not proposed solver
+invariants or concrete witnesses. Invalid syntax is a CLI error. Conversion
+and deterministic ordering preserve source names and program-point labels.
 
-Do not implement failure as an empty map or empty candidate list. The skeleton's
-current `analysis |> watermarks` interface needs adjustment so `Unknown` cannot
-be printed as a successful empty result. Preserve the existing CLI options while
-documenting explicit status output and the representation of P2 pairs. Check TA
-format requirements before freezing output syntax.
+### 7.4 Proper interval narrowing
 
-Candidate ordering and pair normalization should be deterministic. Conversion
-back to source names and labels must be total for checked programs.
+The narrowing precision phase is enabled by default without a numeric round
+limit. `-no-narrow` disables it; `-narrow` explicitly enables it.
+`Narrowing.v` defines standard interval narrowing: replace an infinite endpoint
+by the corresponding incoming bound; keep a finite endpoint fixed; normalize
+inconsistent intervals to bottom. Apply this to variable numbers and relational
+sum/difference intervals, keeping the other domain coordinates fixed. Drop
+point states with no incoming contribution. The semantic sandwich law and
+executable reductiveness are proved.
 
-### 7.4 Optional narrowing after filter refinement
+The incoming map contains initial memory at entry and joins all successor
+contributions computed from the current map. Each narrowing step preserves
+reachable-state coverage directly, using local transfer simulation and the
+sandwich law. It does not need a runtime checker guard, and does not assume
+monotonicity of all precision heuristics. The narrowed map is not claimed to
+satisfy the one-step inductiveness checker. `analyze_widening_inductive` proves
+that stronger property for the ascending result; `analyze_checked_sound` proves
+reachable-state coverage with narrowing either enabled or disabled.
 
-Narrowing is a precision phase, not a requirement for accepted-result soundness.
-The initial targets are interval bounds lost through widening. The residue and
-points-to components already use finite joins.
+Termination follows from a finite structural potential: one for each present
+point, and one plus the number of infinite endpoints for each nonempty interval.
+Sum this over the original finite support. A strict change in the inclusion
+order decreases the potential; otherwise the next step and current map include
+each other and iteration stops. `narrow_invariant_decreases`, `narrow_stabilizes`,
+`narrow_sound`, and `narrow_reductive` prove progress, stabilization, coverage,
+and descent. Support and measure proofs are erased by extraction; finite support key lists are built once, without any runtime potential calculation.
 
-First compute and validate a widened invariant. Optionally run a small,
-configurable number of descending refinement rounds in Gallina, recomputing
-contributions with the refined filters. Validate the refined invariant before
-using it for watermark classification. If validation fails, retain the already
-validated widened invariant. Exhausting the optional refinement budget need
-not discard that valid baseline result.
-
-Keep this budget separate from candidate-generation fuel. A bounded optional
-phase avoids needing a narrowing-convergence proof before integration. State
-and prove the intended representation and refinement properties of the narrowing
-implementation; final invariant validation establishes coverage for the result
-actually accepted.
-
-Implement F1-F3 before judging narrowing's benefit: a guard such as `x < 100`
-must contribute useful bounds for descending iteration to recover them. Measure
-precision gains, extra transfers, runtime, and memory with narrowing enabled
-and disabled. More narrowing rounds do not guarantee a conclusive result.
+Native regressions include a coarse inductive map where a bound must propagate
+through nine copies: three sweeps are insufficient, while the implemented loop
+recovers the bound and stabilizes. Benchmark narrowing off and on separately;
+extra precision does not guarantee an absence result.
 
 ## 8. Proof contracts
 
-The following are target theorem shapes, not declarations already present in
-the repository. All runtime configuration and well-formedness assumptions must
-be explicit or discharged by validation.
+The following are schematic theorem shapes. Their concrete declarations are in
+`Transfer.v`, `Check.v`, and `Soundness.v`. Runtime width and program validity are
+discharged by the extracted validation step.
 
 ```text
 transfer_sound:
@@ -649,12 +691,12 @@ check_invariant_sound:
     reachable_from_empty(cfg, P, l, m) -> represents(I[l], m)
 
 analyze_checked_sound:
-  analyze(cfg, fuel, P) = Checked(I, candidates, stats)
+  analyze(cfg, P) = Checked(I, candidates, stats)
   implies forall l m,
     reachable_from_empty(cfg, P, l, m) -> represents(I[l], m)
 
 analyze_absence_sound:
-  analyze(cfg, fuel, P) = Checked(I, [], stats)
+  analyze(cfg, P) = Checked(I, [], stats)
   implies forall l m,
     reachable_from_empty(cfg, P, l, m) -> not P1(m) and not P2(m)
 ```
@@ -696,13 +738,21 @@ operations without an adequate correctness argument about aliasing and sharing.
 ### 9.2 Build orchestration
 
 Add explicit root Makefile targets for proof checking, extraction, and the OCaml
-build. Target names below are proposed and must be implemented before use:
+build. These targets are implemented:
 
 ```text
 make watercheck-extract   # build required .vo files, then generate .ml/.mli
 make watercheck          # extraction, then build with watercheck's local switch
 make watercheck-check    # proof audit, regeneration, and integration checks
 ```
+
+The Watercheck targets build/audit Common and Project 3 only, using their own
+generated Rocq Makefile. `make project12` / `make audit-project12` preserve the
+older formalizations; `make project3` / `make audit-project3` handle the new
+analyzer and its proof regressions. `make` / `make audit` cover both groups.
+`python3 scripts/rocq_dependencies.py` lists the extraction file closure and
+`--check` rejects legacy imports. The generated provenance includes that closure,
+and the source archive ships only Common and Project 3 Rocq files.
 
 Run Rocq generation with the Rocq toolchain and compile generated OCaml with
 the local OCaml 5.3.0 toolchain. Exchange source files, not `.cmi`, `.cmo`, or
@@ -744,7 +794,7 @@ boundary in the report. Verifying parsing or using a separately verified
 extraction pipeline is a possible later extension, outside the first baseline.
 
 Print an absence result only after the extracted entry point returns its checked
-classification. Exceptions and resource exhaustion produce failure or `Unknown`,
+classification. Exceptions and resource exhaustion produce CLI failure; `Unknown` means invalid formal input,
 never a cached or partially printed absence result.
 
 ## 10. Validation and evaluation
@@ -773,8 +823,8 @@ never a cached or partially printed absence result.
 | P2 | Distinct-variable requirement, constants summing to 123, copied integers whose mathematical sum is even, and conditional/mixed-tag templates. |
 | Control flow | Both branch outcomes, unreachable branches, nested repeat, first-iteration body entry, ghost-label goto, computed targets, invalid and negative targets, and nonterminating cycles. |
 | Certification | Reject known invalid candidates: missing required entry coverage, an unreachable marker at a concretely reachable point, or a successor narrowed to exclude a known execution. Omitted solver edges must not bypass the checker's own closure checks. |
-| Result handling | Fuel exhaustion and failed validation stay distinct from a checked empty candidate list. |
-| Optional narrowing | Compare widened and refined bounds, revalidate every accepted result, retain the checked baseline when refinement is rejected, and stop cleanly at the optional budget. |
+| Result handling | Valid inputs return ABSENT or MAYBE; Unknown is equivalent to invalid formal input. |
+| Optional narrowing | Verify descent, inclusion stabilization, concrete trace coverage in both modes, and propagation beyond three sweeps. |
 
 Use a small executable concrete semantics in Rocq, parameterized by a finite
 input stream and execution fuel, as a differential-testing oracle, and connect
@@ -786,19 +836,19 @@ invariants. A test trace cannot establish coverage of all inputs; the soundness
 proof supplies that guarantee.
 
 Mutation tests of the invariant checker are particularly valuable because they
-exercise the acceptance boundary independently of the solver's usual outputs.
+exercise the independent diagnostic checker on corrupted solver outputs.
 
 ### 10.3 Performance
 
-Benchmark native compiled code with parsing, solver work, and final checking
+Benchmark native compiled code with parsing, solver work, and diagnostic checking
 measured separately. Record:
 
 - Elapsed time, allocation/GC statistics, and peak resident memory.
 - Program points, variables, template count, and reachable-point count.
 - Worklist pops, updates, queue size, widening applications, filter reductions,
-  and optional narrowing rounds.
+  and narrowing work.
 - Residue cardinalities, descriptor sizes, and candidate count.
-- Tool versions, machine configuration, integer profile, fuel, filter budgets,
+- Tool versions, machine configuration, integer profile, filter budgets,
   and widening/narrowing settings.
 
 Use the examples, TA cases, long straight-line programs, branch joins, pointer
@@ -818,8 +868,7 @@ cached normalization, and, if justified, bitsets or a refined table backend.
 For each TA program, record its expected or known behavior, checked status,
 candidate points/variables/pairs, runtime, peak memory, and a concrete reason for
 any inconclusive result. Possible reasons include lost relational information,
-coarse alias joins, overflow fallback, widening, independent residue components,
-or exhausted analysis fuel. An actual possible watermark should not be described
+coarse alias joins, overflow fallback, widening, or independent residue components. An actual possible watermark should not be described
 as a spurious analysis alarm without a separate argument.
 
 Maintain a validation record with the changed component, the AI-assisted step,
@@ -834,13 +883,13 @@ state; optional optimizations must not delay a sound end-to-end baseline.
 
 | Milestone | Deliverable | Completion gate |
 | --- | --- | --- |
-| M0: setup | Existing local OCaml build environment and this plan. | Skeleton builds and four concrete examples match expected output. Setup is complete; this document records the proposed next stages. |
-| M1: semantic alignment | Skeleton-shaped Rocq language, word arithmetic, partial tagged memory, CFG, and validation. | Boundary tests and differential runs cover the semantic differences; word width and P2 interpretation are explicit. |
-| M2: executable domains | Pure scalar/residue modules, finite abstract memory, representation invariants, join/order operations. | Laws are proved; scalar and domain code extracts without unresolved informative axioms and runs under OCaml 5.3.0. |
-| M3: local analysis | Expression/statement transfers, filters, and local simulation. | Pointer, initialization, comparison, and overflow cases pass; every source step has a proved abstract cover. Integrate F1-F3 in stages before optional narrowing; F4 follows the checked baseline if needed. |
-| M4: checked analyzer | Fuel-bounded solver, invariant checker, watermark enumeration, and public result theorem. | Corrupted invariants are rejected; accepted invariants cover reachability; a checked empty candidate list implies absence. |
-| M5: integrated executable | Generated core library, thin bridge, explicit statuses, and reproducible build targets. | Clean regeneration/build works; examples run through `-analyze`; failures cannot appear as absence. |
-| M6: evaluation | TA suite results, benchmark data, precision explanations, assumptions/provenance report. | Required report and presentation evidence are complete; no unsupported verification or performance claim remains. |
+| M0: setup | Local OCaml build environment. | Complete: skeleton builds and its concrete examples run. |
+| M1: semantic alignment | Skeleton-shaped Rocq language, word arithmetic, partial tagged memory, CFG, validation, and proved oracle. | Complete: boundary/control-flow differential runs pass; word width and P2 meaning are explicit. |
+| M2: executable domains | Scalar/residue modules, finite abstract memory, joins, inclusion, and widening. | Complete: soundness proofs pass; extraction has no unrealized informative axiom and builds under OCaml 5.3.0. |
+| M3: local analysis | Expression/statement transfers, F1–F4 filters, and local simulation. | Complete baseline: pointer, initialization, comparison, and overflow cases pass; every source step has a proved abstract cover. General affine normalization remains a documented precision extension. |
+| M4: checked analyzer | Solver with direct correctness and stabilization proofs, stabilizing narrowing, independent checker, watermark enumeration, and public theorems. | Complete: valid inputs always produce a result; both modes cover reachability; empty candidates imply absence. |
+| M5: integrated executable | Generated core, structural bridge, explicit statuses, build and package targets. | Complete: regeneration, native checks, and the unpacked standalone OCaml build pass. |
+| M6: evaluation | Available-program results, raw native benchmark data, precision explanations, assumptions/provenance and AI verification record. | Complete for the supplied four examples and synthetic suite; additional TA programs remain dependent on their availability. See `evaluation.md`. |
 
 Given the December 7 deadline, prioritize M1 through M5 over bitsets, SCC-based
 widening, narrowing, parser verification, or a second extraction toolchain. Use
@@ -857,22 +906,23 @@ proved sound and must preserve useful coverage of the assigned tests.
 | Semantic alignment requires more proof work than expected. | Preserve the old model; reuse numeric lemmas and the invariant proof pattern through a separate, explicit bridge. |
 | Executable extraction still includes classical definitions. | Move specification-only computations out of runtime modules and test the full extraction boundary early. |
 | Functional representations retain history or allocate excessively. | Use finite data, canonicalization, shared metadata, and profiling; refine implementations in Gallina. |
-| Fuel or widening makes many cases inconclusive. | Report explicit reasons; tune after the certified baseline, without accepting partial invariants. |
+| Widening makes many cases inconclusive. | Report explicit reasons; tune after the certified baseline, without accepting partial invariants. |
 | Word wrapping destroys useful numeric relationships. | Prove no-overflow fast paths and retain unaffected constraints; add precise wrap handling only as a proved improvement. |
 | An optimization introduces trusted handwritten semantic code. | Keep it in Gallina or explicitly account for and justify the added trust boundary. |
 | Generated code is stale or submission dependencies are unavailable. | Regenerate during checks and packaging; record provenance and test the submission build path. |
 
-The immediate next implementation task is M1: define the skeleton-matching
-semantic contract in Rocq and its executable CFG, then establish the small
-semantic regression suite before changing the analyzer's behavior.
+M0–M5 are complete for the documented baseline. M6 is complete for the available
+four programs and synthetic suite; additional TA programs can be evaluated with
+the same commands when supplied. Remaining optional optimizations and precision
+limits are listed at the beginning of this document and in the evaluation report.
 
 ## References
 
 - [Project 3 assignment](project3.pdf).
 - [Overall project and language description](../project.pdf).
 - [Project 2 design and precision discussion](../project2/project2_solution.tex).
-- [Existing invariant soundness proof](../../src/Abstract/TransitionSound.v).
-- [Existing watermark absence proof](../../src/Watermark/Domain.v).
+- [Existing invariant soundness proof](../../src/Project12/Abstract/TransitionSound.v).
+- [Existing watermark absence proof](../../src/Project12/Watermark/Domain.v).
 - [Skeleton syntax](../../watercheck/lib/syntax.ml) and
   [concrete interpreter](../../watercheck/lib/analyzer.ml).
 - [Rocq 9.0 extraction manual](https://rocq-prover.org/doc/V9.0.0/refman/addendum/extraction.html),

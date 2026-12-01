@@ -203,24 +203,9 @@ let trans_intp (prog : Cmd.lbl_t) : Mem.t =
   in
   run Mem.empty (Cmd.Normal prog.lbl)
 
-(* TODO: Implement abs_val, etc and semantic functions. You're free
-   (encouraged?) to modify the types and wrap them in modules *)
-type abs_val
-type abs_mem = abs_val Loc.Map.t
-type abs_sem = abs_mem Cmd.Lbl_map.t
+(* The analysis implementation is generated from Rocq. Unknown results remain
+   explicit and cannot become a successful empty watermark list. *)
+type abs_sem = Verified_bridge.Core.result
 
-let rec antp_exp (m : abs_mem) : Exp.t -> abs_val = function
-  | _ -> failwith "TODO"
-
-(* TODO: Implement abstract semantics. Adjust the signature as needed. *)
-let antp_cmd (sem : abs_sem) = failwith "TODO"
-
-(** Watercheck (watermark checker) *)
-let analysis (prog : Cmd.lbl_t) : abs_sem =
-  (* -1 = exit label *)
-  let amem = Loc.Map.empty in
-  let asem = Cmd.Lbl_map.empty in
-  failwith "TODO"
-
-(* TODO: Implement watermark extraction. *)
-let watermarks (sem : abs_sem) : (Cmd.lbl * Loc.t) list = failwith "TODO"
+let analysis = Verified_bridge.analyze
+let watermarks = Verified_bridge.watermarks
