@@ -54,6 +54,11 @@ the supplied skeleton's initially empty, tagged memory, primitive comparisons,
 computed goto, and signed machine integer wrapping. On this 64-bit platform,
 source integers have 63 bits; abstract arithmetic uses Zarith.
 
+Each `readInt` independently returns an integer in `[124, 260523]` inclusive.
+Its abstract value keeps that interval, congruence `Cong 1 0`, and all residues
+modulo both 109 and 2389. The concrete interpreter rejects values outside the
+input range.
+
 Watercheck requires OCaml **5.3.0**, Dune **3.17 or newer**, Menhir, and Zarith.
 Create its local switch once, independently of the Rocq toolchain:
 
@@ -143,7 +148,7 @@ The existing `-pp`, `-tab`, and `-tintp` options remain available. Example 3's
 concrete execution reads one integer:
 
 ```sh
-printf '0\n' | watercheck/_build/default/bin/main.exe -tintp watercheck/examples/3.d
+printf '124\n' | watercheck/_build/default/bin/main.exe -tintp watercheck/examples/3.d
 ```
 
 The four supplied examples produce `ABSENT`, `ABSENT`, `MAYBE`, and `MAYBE`.

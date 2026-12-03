@@ -43,7 +43,7 @@ Inductive Opaque := ORead | ODeref (x : Var).
 Definition OpaqueTerms := list (Opaque * Z).
 
 Definition opaque_eval (m : Memory) o z := match o with
-  | ORead => True | ODeref x => z=m(m(addr M x)) end.
+  | ORead => input_range z | ODeref x => z=m(m(addr M x)) end.
 
 (* Each list entry is an independent occurrence, even if its atom is identical. *)
 Fixpoint opaque_sum m (os : OpaqueTerms) z : Prop := match os with
@@ -89,7 +89,7 @@ Fixpoint eval_terms a (ts : Terms) := match ts with
   end.
 
 Definition eval_opaque a o := match o with
-  | ORead => vtop | ODeref x => deref_value a x end.
+  | ORead => input_value | ODeref x => deref_value a x end.
 
 Fixpoint eval_opaque_terms a (os : OpaqueTerms) base := match os with
   | [] => base
@@ -106,7 +106,7 @@ Definition eval_normalized a e fallback :=
 Fixpoint eval_expr a e : FValue :=
   eval_normalized a e (match e with
   | EInt z => vconst z | EAddr x => vconst(addr M x) | EVar x => get_var a x
-  | ERead => vtop | EDeref x => deref_value a x
+  | ERead => input_value | EDeref x => deref_value a x
   | EAdd b c => vadd (eval_expr a b) (eval_expr a c)
   | EMul b c => vmul (eval_expr a b) (eval_expr a c)
   | ENeg b => vneg (eval_expr a b)

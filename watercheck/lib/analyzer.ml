@@ -96,7 +96,13 @@ let rec intp_exp (m : Mem.t) : Exp.t -> Value.t = function
       match v with
       | Loc l -> raise (Type_error ("Integer expected but got location " ^ l))
       | Int n -> ( match op with Uplus -> Int n | Uminus -> Int (-n)))
-  | Read_int -> Int (read_int ())
+  | Read_int ->
+      let module C = Verified_bridge.Core in
+      let n = read_int () in
+      if C.inputb (Z.of_int n) then Int n
+      else
+        raise (Type_error (Printf.sprintf "readInt expects an integer in [%s, %s]"
+          (Z.to_string C.input_lower) (Z.to_string C.input_upper)))
 
 module Cfg = struct
   type t = Cmd.lbl -> Cmd.lbl

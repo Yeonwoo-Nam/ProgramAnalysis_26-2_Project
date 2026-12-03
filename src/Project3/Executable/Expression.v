@@ -24,7 +24,7 @@ Fixpoint evaluate w (a : cells) e : cell := match e with
 | Var x => defined (get a x)
 | Addr x => address x
 | Deref x => dereference a x
-| Input => integer (word_top w)
+| Input => integer (input_numeric w)
 | Neg e => integer (wrapped w (Scalar.neg (numbers (evaluate w a e))))
 | Pos e => integer (numbers (evaluate w a e))
 | Binary op e f =>
@@ -84,7 +84,8 @@ Proof.
   - apply defined_sound. specialize (Hm x). rewrite H in Hm. exact Hm.
   - cbn [cell_mem address locations]. left;reflexivity.
   - eapply dereference_sound;eauto.
-  - apply word_top_sound,H.
+  - destruct H as [Hword Hinput].
+    apply restrict_sound; [now apply word_top_sound|exact Hinput].
   - apply wrapped_sound; [exact Hw|]. apply Scalar.neg_sound. exact IHHe.
   - exact IHHe.
   - eapply binary_alias_sound; eauto.

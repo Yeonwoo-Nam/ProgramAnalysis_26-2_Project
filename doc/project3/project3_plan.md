@@ -132,7 +132,7 @@ model. Prove correspondence where possible; do not silently equate the models.
 | Memory | Finite partial mapping from variable names to values, initially empty. |
 | Integer operators | Signed machine-integer addition, subtraction, multiplication, and negation, with wrapping. |
 | Comparisons | Primitive comparisons requiring two integers, evaluating each operand once, and returning integer 0 or 1; wrong tags are faults. |
-| Input | Each `readInt` occurrence independently chooses any representable signed integer. Invalid external input is an execution failure. |
+| Input | Each `readInt` occurrence independently chooses an integer in `[124, 260523]` inclusive. Both supported word widths represent the full range. Out-of-range or invalid external input is an execution failure. |
 | Pointer reads/writes | Require a location-valued pointer; missing cells and wrong tags are faults. |
 | Conditions | Integer zero is false; every other integer is true; locations are faults. |
 | Repeat | A normal entry point enters the body; a separate ghost point performs the post-body test. |
@@ -839,7 +839,7 @@ never a cached or partially printed absence result.
 
 | Area | Required cases |
 | --- | --- |
-| Existing examples | Examples 1/2 exclude both watermarks; example 3 allows a watermark through input; example 4 allows P1 for `xp = 260524`. These are target outcomes after implementation, not current analysis results. |
+| Existing examples | Examples 1/2 exclude both watermarks. Example 3 can reach P1 with input `260518`. Example 4 can reach P1 for `xp = 260524`. |
 | Initialization and tags | Empty entry state, read-before-write, mixed initialized/undefined paths, mixed integer/location paths, missing pointer target. |
 | Pointer behavior | Singleton alias, several possible aliases, self-aliasing, pointer overwrite, wrong-tag fault. |
 | Expressions | Primitive comparisons with independent reads; `x-x`, `x+x`, repeated `readInt`, and nonlinear expressions. |

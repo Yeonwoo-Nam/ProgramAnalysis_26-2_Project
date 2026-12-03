@@ -22,15 +22,16 @@ Proof.
 Qed.
 Example two_reads_can_be_odd M V : In X V ->
   smem (numeric (assign_sharp (specification_domain M V) X (EAdd ERead ERead)
-    (water_alpha M (fun m => m=(fun _ => 0)))) (TVar X)) 1.
+    (water_alpha M (fun m => m=(fun _ => 0)))) (TVar X)) 249.
 Proof.
   intro HX. assert (Hm:water_gamma M V
     (assign_sharp (specification_domain M V) X (EAdd ERead ERead)
       (water_alpha M (fun m => m=(fun _ => 0))))
-    (update (fun _ => 0) (addr M X) 1)).
-  { apply (assign_sound (specification_domain M V)). exists (fun _ => 0),1.
+    (update (fun _ => 0) (addr M X) 249)).
+  { apply (assign_sound (specification_domain M V)). exists (fun _ => 0),249.
     split;[apply water_covers;reflexivity|]. split;[|reflexivity].
-    replace 1 with (0+1) by lia. constructor;constructor. }
+    replace 249 with (124+125) by lia. constructor; constructor;
+      unfold input_range, input_lower, input_upper; lia. }
   pose proof (proj2 Hm (TVar X) HX) as Hx.
   unfold template_value in Hx. rewrite update_same in Hx. exact Hx.
 Qed.

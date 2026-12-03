@@ -1,5 +1,5 @@
 (* Shared executable scalar descriptors and their constructive semantics. *)
-From DAnalyzer.Common Require Export Residues.
+From DAnalyzer.Common Require Export InputRange Residues.
 Import ListNotations.
 Set Implicit Arguments.
 Open Scope Z_scope.
@@ -69,6 +69,10 @@ Definition vmem v z := rmem (vr v) z /\ smem (vs v) z.
 Definition vbottom := {|vr:=RSet [];vs:=sbottom|}.
 
 Definition vtop := {|vr:=RAll;vs:=stop|}.
+
+Definition input_interval := IRange (Some input_lower) (Some input_upper).
+
+Definition input_value := {|vr:=RAll;vs:={|fi:=input_interval;fc:=ctop|}|}.
 
 Definition vmemb a z := rmemb (vr a) z && smemb (vs a) z.
 

@@ -120,6 +120,8 @@ Definition binary_num w op a b := match op with
 
 Definition restrict a i : numeric := project_finite (reduce {|vr:=vr a;vs:={|fi:=imeet (fi(vs a)) i;fc:=fc(vs a)|}|}).
 
+Definition input_numeric w := restrict (word_top w) input_interval.
+
 Definition widen_interval a b := match a,b with
 | IEmpty,_ => b | _,IEmpty => a
 | IRange l u,IRange l' u' =>

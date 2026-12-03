@@ -136,6 +136,9 @@ Qed.
 Lemma restrict_numeric_valid a i : numeric_valid a -> numeric_valid (Scalar.restrict a i).
 Proof. intro H;apply project_numeric_valid,reduce_numeric_valid,H. Qed.
 
+Lemma input_numeric_valid w : numeric_valid (input_numeric w).
+Proof. apply restrict_numeric_valid,top_numeric_valid. Qed.
+
 Lemma rs_join_valid modulus a b : residue_valid modulus a -> residue_valid modulus b ->
   residue_valid modulus (RS.rjoin a b).
 Proof.
@@ -306,7 +309,7 @@ Lemma evaluate_valid w vars a e : bounded_cells vars a ->
 Proof.
   intros Hbounded Hnumbers Hscope;split;[|intros y Hy;eapply evaluate_locations;eassumption].
   induction e;cbn [evaluate integer defined numbers address];
-    auto using constant_numeric_valid,bottom_numeric_valid,top_numeric_valid,binary_alias_numeric_valid.
+    auto using constant_numeric_valid,bottom_numeric_valid,input_numeric_valid,binary_alias_numeric_valid.
   - unfold dereference;cbn [defined numbers].
     assert (Hfold:cell_valid vars (fold_right cell_join impossible (map (get a) (locations(get a x))))).
     { apply fold_cell_valid.

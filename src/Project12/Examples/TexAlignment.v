@@ -49,7 +49,7 @@ Example split_negative_residue :
   rright (rconst (-1)) = RS.RSet [2388].
 Proof. vm_compute. split; reflexivity. Qed.
 
-(* Scaling arbitrary input by a factor requires no enumeration of Z_260401. *)
+(* Scaling a full residue set by a factor requires no enumeration of Z_260401. *)
 Example split_factor_products :
   rmul RAll (rconst 109) = SplitResidues (RS.RSet [0]) RS.RAll /\
   rmul RAll (rconst 2389) = SplitResidues RS.RAll (RS.RSet [0]).
@@ -142,6 +142,10 @@ Proof. vm_compute. reflexivity. Qed.
 Example affine_cancellation_around_input :
   fc (vs (eval_expr example_memory test_vars finite_top
     (EAdd (EAdd (EVar X) (EMul (EInt 2) ERead)) (ENeg (EVar X))))) = Cong 2 0.
+Proof. vm_compute. reflexivity. Qed.
+
+Example bounded_input_descriptor :
+  eval_expr example_memory test_vars finite_top ERead = input_value.
 Proof. vm_compute. reflexivity. Qed.
 
 Example independent_input_occurrences :

@@ -71,7 +71,7 @@ $\mathsf{repeat}\ C\ E$는 $\mathsf{do}\ C\ \mathsf{while}\ E$이다.
  \Eval_x(m)&=\{m(\addr(x))\},&
  \Eval_{\&x}(m)&=\{\addr(x)\},\\
  \Eval_{*x}(m)&=\{m(m(\addr(x)))\},&
- \Eval_{\mathsf{readInt}}(m)&=\mathbb Z,&
+ \Eval_{\mathsf{readInt}}(m)&=[124,260523]\cap\mathbb Z,&
  \Eval_{-E}(m)&=\{-v\mid v\in\Eval_E(m)\},\\
  \Eval_{E_1+E_2}(m)&=\{v_1+v_2\mid v_i\in\Eval_{E_i}(m)\},\\
  \Eval_{E_1*E_2}(m)&=\{v_1\cdot v_2\mid v_i\in\Eval_{E_i}(m)\},\\

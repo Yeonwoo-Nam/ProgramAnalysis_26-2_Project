@@ -42,7 +42,15 @@ Example verified_wrap_maximum : binary 63 Add 4611686018427387903 1 = -461168601
 Proof. vm_compute. reflexivity. Qed.
 
 Example verified_reads_are_independent :
-  concrete_eval 63 empty (Binary Ne Input Input) [1;2]=Some(Int 1,[]).
+  concrete_eval 63 empty (Binary Ne Input Input) [124;260523]=Some(Int 1,[]).
+Proof. vm_compute. reflexivity. Qed.
+
+Example verified_input_descriptor :
+  numbers (evaluate 31 (SMap.empty cell) Input) = input_value /\
+  numbers (evaluate 63 (SMap.empty cell) Input) = input_value.
+Proof. vm_compute. split; reflexivity. Qed.
+
+Example verified_input_excludes_p1 : possible_p1 input_value = false.
 Proof. vm_compute. reflexivity. Qed.
 
 Example verified_repeat_body_first :

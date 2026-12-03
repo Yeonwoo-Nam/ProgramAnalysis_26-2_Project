@@ -82,8 +82,8 @@ let unit_tests () =
   let rec choices = function
     | [] -> assert false
     | [n] -> Printf.sprintf "x:=%d" n
-    | n::ns -> Printf.sprintf "(if readInt then x:=%d else %s)" n (choices ns) in
-  let acyclic_source = Printf.sprintf "if readInt then %s else %s"
+    | n::ns -> Printf.sprintf "(if readInt>124 then x:=%d else %s)" n (choices ns) in
+  let acyclic_source = Printf.sprintf "if readInt>124 then %s else %s"
       (choices(upto 20)) (choices(List.init 20 (fun n -> n+20))) in
   let p = parse acyclic_source in
   let i = checked ~widen_delay:0 ~residue_limit:1 p in
@@ -248,29 +248,31 @@ let unit_tests () =
       (size result.C.vr.C.rleft=Some(List.length expected) &&
        size result.C.vr.C.rright=Some(List.length expected) &&
        List.for_all(fun n -> C.rmemb0 result.C.vr (z n)) expected)) [
-      "r:=readInt; (if r then y:=7 else y:=9); z:=y",[7;9];
-      "target:=readInt; goto target; x:=7; y:=x; z:=y; goto 999",[7]];
+      "r:=readInt; (if r>124 then y:=7 else y:=9); z:=y",[7;9];
+      "target:=readInt-124; goto target; x:=7; y:=x; z:=y; goto 999",[7]];
   List.iter (fun (source,inputs) -> trace_test source inputs) [
     "x:=123",[];
-    "x:=readInt; y:=x",[123];
-    "x:=readInt; y:=x-x; z:=x+x",[max_int];
-    "x:=readInt; y:=readInt; r:=x*y",[min_int;-1];
-    "x:=readInt; if x then y:=1 else y:=2",[-2];
-    "x:=readInt; if x<0 then p:=&a else p:=&b; *p:=123",[-1];
-    "x:=readInt; if x<0 then p:=&a else p:=&b; *p:=123",[1];
+    "x:=readInt; y:=x",[124];
+    "x:=readInt; y:=x-x; z:=x+x",[260523];
+    Printf.sprintf "x:=%d; r:=x+x" max_int,[];
+    Printf.sprintf "x:=-%d-1; r:=x*(-1)" max_int,[];
+    "x:=readInt; y:=readInt; r:=x*y",[124;260523];
+    "x:=readInt; if x then y:=1 else y:=2",[124];
+    "x:=readInt; if x<125 then p:=&a else p:=&b; *p:=123",[124];
+    "x:=readInt; if x<125 then p:=&a else p:=&b; *p:=123",[125];
     "p:=&p; *p:=&x; *p:=123",[];
     "x:=0; repeat x:=x+1 while x<8",[];
     "x:=0; repeat x:=x+1 while x<100",[];
     "x:=0; repeat x:=x+1 while x<150",[];
     "repeat (repeat x:=1 while 0) while 0",[];
-    "x:=readInt; goto x",[-1];
+    "x:=readInt; goto x-125",[124];
     "x:=readInt; goto x",[999];
-    "x:=readInt; goto x",[1];
+    "x:=readInt; goto x-124",[125];
     "x:=y",[];
     "p:=1; *p:=123",[];
     "p:=&x; y:=*p",[];
     "x:=&y; z:=+x",[];
-    "r:=(readInt<>readInt)+(readInt<=readInt)",[1;2;5;4]
+    "r:=(readInt<>readInt)+(readInt<=readInt)",[124;125;128;127]
   ];
   print_endline "OCaml core checks passed"
 

@@ -1,4 +1,5 @@
 From DAnalyzer.Project3.Skeleton Require Export ControlFlow.
+From DAnalyzer.Common Require Export InputRange.
 Import ListNotations.
 Set Implicit Arguments.
 Open Scope Z_scope.
@@ -28,7 +29,7 @@ Inductive eval (w : Z) (m : memory) : expr -> value -> Prop :=
 | EVar x v : m x=Some v -> eval w m (Var x) v
 | EAddr x : eval w m (Addr x) (Loc x)
 | EDeref x y v : m x=Some (Loc y) -> m y=Some v -> eval w m (Deref x) v
-| EInput z : word w z -> eval w m Input (Int z)
+| EInput z : word w z /\ input_range z -> eval w m Input (Int z)
 | ENeg a z : eval w m a (Int z) -> eval w m (Neg a) (Int (wrap w (-z)))
 | EPos a z : eval w m a (Int z) -> eval w m (Pos a) (Int z)
 | EBinary op a b x y : eval w m a (Int x) -> eval w m b (Int y) ->

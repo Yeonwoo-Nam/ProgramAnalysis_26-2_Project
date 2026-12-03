@@ -1,6 +1,6 @@
 # Project 3 implementation and evaluation
 
-Validated on 2026-12-01 with Rocq 9.0.1 / Standard Library 9.0.0,
+Validated on 2026-12-03 with Rocq 9.0.1 / Standard Library 9.0.0,
 OCaml 5.3.0, Dune 3.24.1, Menhir 20260209, and Zarith 1.14.
 The four programs in `watercheck/examples/` are the available supplied suite.
 No additional TA suite was available for this evaluation.
@@ -68,6 +68,10 @@ normal and ghost label dispatch, and termination on an invalid integer target.
 Source arithmetic wraps at the OCaml signed payload width (`Sys.int_size`, 63
 here). Abstract calculations and P2 sums use mathematical integers via Zarith.
 The formal entry point validates widths 31 or 63, labels, and literals.
+Each read independently accepts integers in `[124, 260523]` inclusive. The
+abstract value keeps that interval and uses top for congruence and both residue
+sets. The concrete interpreter and extracted oracle both reject out-of-range
+reads.
 
 P1 means an initialized integer is congruent to 123 modulo 260401.
 P2 means two distinct initialized integer variables have mathematical sum 123.
@@ -125,14 +129,14 @@ Commands use `watercheck/_build/default/bin/main.exe -analyze -stats FILE`.
 | --- | --- | ---: | --- |
 | `examples/1.d` | ABSENT | 0 | Residue/interval and relational constraints exclude P1 and P2 throughout execution. |
 | `examples/2.d` | ABSENT | 0 | Joined numeric values and pair constraints still exclude both properties. |
-| `examples/3.d` | MAYBE | 12 | Six P1 candidates for `y`, six P2 candidates for `x,y`. Input can actually cause either property. |
+| `examples/3.d` | MAYBE | 10 | Five P1 candidates for `y` and five P2 false positives for `x,y`. |
 | `examples/4.d` | MAYBE | 4 | P1 for `xp` at L24, L26, G27, END. The concrete final value is 260524 = 260401 + 123. |
 
-In example 3 the loop executes six times. At END, `x=-1` and
-`y=input+6` modulo the source word width. Input 117 gives final `y=123`
-(P1); input 118 gives final `y=124`, hence `x+y=123` (P2).
-These are possible watermarks, not established spurious alarms. The candidate
-points are L5, L6, L7, L8, G9, and END for both properties.
+In example 3 the loop executes six times. At END, `x=-1` and `y=input+6`.
+Input `260518` gives final `y=260524`, a P1 witness. Throughout execution,
+whenever both variables are initialized, `x+y` is either `input+5` or `input+4`.
+The smallest such sum is 128, which excludes P2 on concrete executions.
+Both properties are reported as candidates at L6, L7, L8, G9, and END.
 Example 4 reaches the watermark through the aliased store `*i := *i + 260000`.
 
 ## Proof and test evidence
@@ -304,14 +308,12 @@ All these public proofs print `Closed under the global context`.
   stored pair constraint. Traces include pointers, alias joins, nested repeat,
   computed goto, faults, repeated reads, and integer wrapping.
 
-[`tests/test_watercheck.py`](../../tests/test_watercheck.py) passes **508** CLI
-and differential checks. Of these, 480 compare the unchanged skeleton interpreter
-with the extracted, proved concrete oracle: all nine binary operations on all
-pairs from seven boundary values, unary operations, normal/ghost goto targets,
-control flow, independent reads, pointers, and faults. The remaining checks cover
-CLI classification, rejection of the removed `-fuel` option, invalid input/options, copy parity,
-independent inputs, narrowing, and the supplied examples. The bounded oracle
-does not establish soundness for untested inputs; the Rocq proof does.
+[`tests/test_watercheck.py`](../../tests/test_watercheck.py) passes **520** CLI
+and differential checks. The differential checks compare the native interpreter
+with the extracted concrete oracle on input boundaries, arithmetic and overflow,
+normal and ghost goto targets, control flow, independent reads, pointers, and
+faults. CLI checks cover classification, invalid options, copy parity, independent
+inputs, narrowing, and the supplied examples.
 
 The extraction manifest records source and generated-source SHA-256 hashes,
 tool versions, and mappings. The generated core has zero occurrences of
@@ -326,27 +328,27 @@ Project12 source files and compares the regenerated OCaml hashes.
 [`benchmark_results.json`](benchmark_results.json) stores all raw runs and medians.
 Reproduce with `make watercheck-benchmark`. Five fresh native processes per case
 and setting ran on a Linux x86-64 Intel i9-12900KF machine with about 32 GB RAM.
-Settings: 63-bit source integers, no analysis step limit, widening delay 3, cyclic residue
-size ceiling 32, cyclic residue growth delay 2, residue product cap 4096, bounded reduction
-interval width at most 256. The table uses the default mode with narrowing
-enabled. Both modes are measured in the JSON. Times are milliseconds; RSS is per-process peak KiB
-from GNU time and includes the OCaml runtime.
+The runs use 63-bit source integers, input range `[124, 260523]`, widening delay 3,
+cyclic residue size ceiling 32, cyclic residue growth delay 2, residue product cap
+4096, and bounded reduction interval width at most 256. The table shows the
+default mode with narrowing enabled. The JSON records both modes. Times are in
+milliseconds. Peak RSS is per process in KiB and includes the OCaml runtime.
 
 | Case | Variables / points | Solver ms | Narrowing ms | Classification ms | Peak RSS KiB | Candidates |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| Example 1 | 3 / 10 | 0.333 | 0.460 | 0.029 | 6168 | 0 |
-| Example 2 | 3 / 14 | 0.826 | 1.053 | 0.083 | 6908 | 0 |
-| Example 3 | 2 / 10 | 2.731 | 0.730 | 0.008 | 7448 | 12 |
-| Example 4 | 7 / 28 | 4.293 | 2.316 | 0.311 | 7488 | 4 |
-| 200 increments, one variable | 1 / 402 | 4.325 | 2.174 | 0.043 | 7700 | 0 |
-| 20 initialized variables | 20 / 40 | 2.851 | 5.590 | 1.501 | 9456 | 0 |
-| Ten input-dependent branch joins | 11 / 42 | 6.846 | 6.516 | 0.365 | 8232 | 166 |
-| Pointer join/store/load | 5 / 10 | 0.389 | 0.757 | 0.017 | 7460 | 12 |
-| Bounded loop to 100 | 1 / 6 | 4.622 | 4.350 | 0.002 | 7404 | 0 |
-| Dense computed goto | 4 / 12 | 2.733 | 1.601 | 0.079 | 7452 | 3 |
-| Two acyclic 20-value branches | 1 / 80 | 2.543 | 1.946 | 0.012 | 7444 | 0 |
+| Example 1 | 3 / 10 | 0.134 | 0.178 | 0.012 | 6120 | 0 |
+| Example 2 | 3 / 14 | 0.224 | 0.298 | 0.021 | 6940 | 0 |
+| Example 3 | 2 / 10 | 0.882 | 0.300 | 0.009 | 7612 | 10 |
+| Example 4 | 7 / 28 | 1.639 | 1.518 | 0.274 | 7536 | 4 |
+| 200 increments, one variable | 1 / 402 | 3.112 | 2.216 | 0.079 | 7900 | 0 |
+| 20 initialized variables | 20 / 40 | 2.126 | 5.402 | 1.463 | 9216 | 0 |
+| Ten input-dependent branch joins | 11 / 42 | 7.020 | 6.115 | 0.288 | 8192 | 0 |
+| Pointer join/store/load | 5 / 10 | 0.255 | 0.627 | 0.012 | 7372 | 0 |
+| Bounded loop to 100 | 1 / 6 | 1.954 | 2.029 | 0.002 | 7616 | 0 |
+| Dense computed goto | 4 / 12 | 1.187 | 0.273 | 0.013 | 7496 | 3 |
+| Two acyclic 20-value branches | 1 / 80 | 0.790 | 0.523 | 0.002 | 7400 | 0 |
 
-Parsing medians are 0.020–0.333 ms in these runs. AST conversion/CFG preparation,
+Parsing medians with narrowing enabled are 0.018–0.103 ms. AST conversion/CFG preparation,
 whole-pipeline allocation in words, collection counts,
 reachable points, stored descriptors, updates, and widening counts are separate
 fields in the JSON. Worklist-pop counts, peak queue length, per-filter counters,
@@ -358,7 +360,7 @@ performance parity with a handwritten analyzer using this same domain.
 The adaptive defaults reduce the bounded loop to 12 updates and
 3 interval/product widening calls. The previous size-only policy with limit 32
 needed 69 updates and 60 calls; before residue acceleration it needed 203 updates
-and 194 calls. The current `-no-narrow` solver median is 3.545 ms.
+and 194 calls. The current `-no-narrow` solver median is 1.978 ms.
 Whole-pipeline allocation without narrowing falls from the historical size-only
 policy's 8.9 million to 0.6 million OCaml words. The result continues to exclude 123.
 
@@ -370,24 +372,17 @@ preservation explicitly, including a version with an acyclic `goto`. The extra
 dependency metadata uses shared map sets, and forward CFGs without `goto` skip
 tracking entirely. Worklist timing still includes policy and graph-scan overhead.
 
-Interval/residue narrowing to stabilization preserves every candidate count in
-this suite. Its median cost is about 0.7 ms in example 3, 2.3 ms in example 4,
-4.4 ms in the bounded loop, and 5.6 ms in the 20-variable case.
-Candidate counts alone do not prove equality of the abstract maps. Narrowing
-is enabled by default; `-no-narrow` selects the cheaper ascending baseline.
+Both modes report the same candidate counts on these workloads. Narrowing
+is enabled by default. `-no-narrow` selects the ascending baseline.
 The bounded loop recovers 100 residues after widening to `RAll`, although its
 interval already excluded the watermark before narrowing. The separate coarse-map
 regression demonstrates bound and residue recovery across more than three sweeps.
 
-Replacing full sweeps with the indexed worklist and aligned local change checks
-reduces narrowing from 24.582 to 5.590 ms in the 20-variable case (about 4.4 times
-faster), 6.598 to 2.316 ms in example 4, 10.999 to 6.516 ms in the branch case,
-and 5.809 to 4.350 ms in the bounded loop. Whole-pipeline allocation in the
-20-variable case falls from 39.2 million to 20.1 million words. The speedup is
-not uniform: 200 increments rises from 1.485 to 2.174 ms, and dense computed goto
-from 0.507 to 1.601 ms. Small cases pay worklist/index setup and local scheduling
-costs; a predecessor shared by several targets can be evaluated separately for
-each target. These are separate benchmark runs, with the timing noise noted above.
+In measurements before the bounded input rule, replacing full sweeps with the
+indexed worklist reduced narrowing from 24.582 to 5.590 ms in the 20-variable
+case and whole-pipeline allocation from 39.2 million to 20.1 million words.
+Small cases pay for index setup and local scheduling. A predecessor shared by
+several targets can be evaluated separately for each target.
 
 The raw JSON retains `check_ms`, an independently timed diagnostic on the
 ascending result, which is omitted from this table. The production `analyze`

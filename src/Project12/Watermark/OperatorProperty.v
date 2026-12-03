@@ -145,7 +145,8 @@ Proof.
     + change (m(m(addr M x))=0+0+m(m(addr M x))). ring.
   - inversion Hl; subst l. exists 0. split;[reflexivity|cbn;ring].
   - inversion Hl; subst l. exists v. split.
-    + cbn [affine_opaque opaque_sum opaque_eval]. exists v,0. repeat split;ring.
+    + cbn [affine_opaque opaque_sum opaque_eval]. exists v,0. split; [assumption|].
+      split; [reflexivity|ring].
     + change (v=0+0+v). ring.
 Qed.
 
@@ -161,7 +162,7 @@ Qed.
 Lemma eval_opaque_sound a m o z : water_gamma M V a m ->
   opaque_eval M m o z -> vmem (eval_opaque M V a o) z.
 Proof.
-  intros Hm Ho. destruct o;[apply vtop_sound|].
+  intros Hm Ho. destruct o;[now apply input_value_spec|].
   cbn in Ho. subst z. apply deref_value_sound,Hm.
 Qed.
 
@@ -204,7 +205,7 @@ Proof.
   revert z. induction e; intros z Hm He; unfold eval_expr; fold ((eval_expr M V) a).
   all: eapply eval_normalized_sound;[exact Hm|exact He|].
   all: inversion He; subst; try apply vconst_sound; try apply get_var_sound;
-    try apply deref_value_sound; try apply vtop_sound; try apply bool_value_sound;
+    try apply deref_value_sound; try (apply input_value_spec; assumption); try apply bool_value_sound;
     try apply vadd_sound; try apply vmul_sound; try apply vneg_sound; eauto.
   apply compare_zero_sound. eapply eval_normalized_sound;[exact Hm| |].
   - constructor;[eassumption|constructor;eassumption].

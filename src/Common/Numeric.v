@@ -295,6 +295,13 @@ Qed.
 
 Lemma stop_sound z : smem stop z. Proof. split; [apply itop_sound|apply ctop_sound]. Qed.
 
+Lemma input_value_spec z : vmem input_value z <-> input_range z.
+Proof.
+  split.
+  - intros [_ [Hi _]]. exact Hi.
+  - intro Hz. split; [apply rtop_sound|split; [exact Hz|apply ctop_sound]].
+Qed.
+
 Lemma sconst_sound z : smem (sconst z) z. Proof. split; [apply iconst_sound|apply cconst_sound]. Qed.
 
 Lemma sadd_sound a b x y : smem a x -> smem b y -> smem (sadd a b) (x+y).

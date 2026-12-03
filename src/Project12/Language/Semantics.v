@@ -1,4 +1,5 @@
 From DAnalyzer.Project12.Language Require Export ControlFlow.
+From DAnalyzer.Common Require Export InputRange.
 Require Export DAnalyzer.Project12.Foundations.Fixpoint.
 From Stdlib Require Import Lia.
 Import ListNotations.
@@ -32,7 +33,7 @@ Inductive eval (m : Memory) : expr -> Z -> Prop :=
 | EvalVar x : eval m (EVar x) (m (addr M x))
 | EvalDeref x : eval m (EDeref x) (m (m (addr M x)))
 | EvalAddr x : eval m (EAddr x) (addr M x)
-| EvalRead v : eval m ERead v.
+| EvalRead v : input_range v -> eval m ERead v.
 
 Definition eval_set (e : expr) (X : set Memory) : set Z :=
   fun v => exists m, X m /\ eval m e v.
@@ -126,9 +127,9 @@ Lemma eval_deref_iff m x v : eval M m (EDeref x) v <-> v = m (m (addr M x)).
 Proof. split; [intros H; inversion H; reflexivity|intros ->; constructor]. Qed.
 Lemma eval_int_iff m n v : eval M m (EInt n) v <-> v = n.
 Proof. split; [intros H; inversion H; reflexivity| intros ->; constructor]. Qed.
-Lemma read_independent m u v :
+Lemma read_independent m u v : input_range u -> input_range v ->
   eval M m ERead u /\ eval M m ERead v /\ eval M m (EAdd ERead ERead) (u + v).
-Proof. repeat split; constructor; constructor. Qed.
+Proof. intros Hu Hv. repeat split; [now constructor|now constructor|constructor; now constructor]. Qed.
 
 (* Evaluation rules for the derived expressions. For equality and inequality
    these reuse the same operand derivations at each copied occurrence; other

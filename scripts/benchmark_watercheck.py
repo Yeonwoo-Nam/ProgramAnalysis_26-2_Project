@@ -35,17 +35,17 @@ def main():
         "straight200": "x:=0;" + ";".join("x:=x+2" for _ in range(200)),
         "variables20": ";".join(f"x{i}:={i}" for i in range(20)),
         "branch10": "r:=readInt;" + ";".join(
-            f"(if r then x{i}:={i} else x{i}:={i+2})" for i in range(10)),
-        "pointer_join": "r:=readInt; (if r then p:=&a else p:=&b); *p:=7; y:=*p",
+            f"(if r>124 then x{i}:={i} else x{i}:={i+2})" for i in range(10)),
+        "pointer_join": "r:=readInt; (if r>124 then p:=&a else p:=&b); *p:=7; y:=*p",
         "bounded_loop100": "x:=0; repeat x:=x+1 while x<100",
-        "computed_goto": "target:=readInt; goto target; x:=1; y:=2; z:=3; goto 999",
+        "computed_goto": "target:=readInt-124; goto target; x:=1; y:=2; z:=3; goto 999",
     })
     def choices(values):
         result = f"x:={values[-1]}"
         for value in reversed(values[:-1]):
-            result = f"(if readInt then x:={value} else {result})"
+            result = f"(if readInt>124 then x:={value} else {result})"
         return result
-    cases["acyclic_join40"] = f"if readInt then {choices(list(range(20)))} else {choices(list(range(20,40)))}"
+    cases["acyclic_join40"] = f"if readInt>124 then {choices(list(range(20)))} else {choices(list(range(20,40)))}"
     measurements = []
     with tempfile.TemporaryDirectory(prefix="watercheck-benchmark-") as temp:
         temp = Path(temp)
@@ -77,7 +77,8 @@ def main():
                     "memory": Path("/proc/meminfo").read_text().splitlines()[0]},
         "ocaml": output(["opam", "exec", f"--switch={SWITCH}", "--", "ocamlc", "-version"]),
         "dune": output(["opam", "exec", f"--switch={SWITCH}", "--", "dune", "--version"]),
-        "settings": {"source_word_bits": 63, "termination": "direct widening rank; narrowing potential and queue length", "widen_delay": args.widen_delay,
+        "settings": {"source_word_bits": 63, "source_input_range": [124, 260523],
+                     "termination": "direct widening rank; narrowing potential and queue length", "widen_delay": args.widen_delay,
                      "residue_widen_limit": args.residue_limit, "residue_growth_delay": args.residue_delay,
                      "residue_widening": "dependency cycles; growing components only",
                      "narrowing": "worklist; interval endpoints and residue intersections",

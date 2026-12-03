@@ -15,7 +15,7 @@ Fixpoint concrete_eval w (m : memory) e input : option (value * list Z) := match
 | Deref x => match m x with
     | Some (Loc y) => option_map (fun v => (v,input)) (m y) | _ => None end
 | Input => match input with
-    | [] => None | z::zs => if wordb w z then Some (Int z,zs) else None end
+    | [] => None | z::zs => if wordb w z && inputb z then Some (Int z,zs) else None end
 | Neg a => match concrete_eval w m a input with
     | Some (Int z,rest) => Some (Int (wrap w (-z)),rest) | _ => None end
 | Pos a => match concrete_eval w m a input with
@@ -75,8 +75,9 @@ Proof.
   - inversion H;subst;constructor.
   - destruct (m x) as [[z|y]|] eqn:Hx;try discriminate.
     destruct (m y) eqn:Hy;[|discriminate]. inversion H;subst;econstructor;eauto.
-  - destruct input as [|z zs];[discriminate|]. destruct (wordb w z) eqn:Hz;[|discriminate].
-    inversion H;subst;constructor;apply wordb_spec,Hz.
+  - destruct input as [|z zs];[discriminate|]. destruct (wordb w z && inputb z) eqn:Hz;[|discriminate].
+    inversion H;subst;constructor.
+    now rewrite <- wordb_spec, <- inputb_spec, <- Bool.andb_true_iff.
   - destruct (concrete_eval w m e input) as [[[z|x] tail]|] eqn:He;try discriminate.
     inversion H;subst;constructor;eapply IHe;exact He.
   - destruct (concrete_eval w m e input) as [[[z|x] tail]|] eqn:He;try discriminate.

@@ -1,3 +1,4 @@
+From Stdlib Require Import Lia.
 From DAnalyzer.Project12.Abstract Require Import InterpreterSound.
 From DAnalyzer.Project12.Examples Require Import Examples TrivialDomain.
 Set Implicit Arguments.
@@ -60,7 +61,7 @@ Qed.
 Definition input_jump : Program.
 Proof.
   refine {| root := CSeq 1 (CGoto 2 ERead)
-    (CIf 3 (EInt 0) (CAssign 4 X (EInt 7)) (CAssign 5 X (EInt 9))) |}.
+    (CIf 3 (EInt 0) (CAssign 124 X (EInt 7)) (CAssign 5 X (EInt 9))) |}.
   repeat constructor; simpl; intuition discriminate.
 Defined.
 Example interpreter_input_jump m :
@@ -70,8 +71,9 @@ Proof.
   exists (entry input_jump, m). split; [split; reflexivity|].
   eapply PathCons with (t := (At 2, m)).
   - eapply StepSeq; reflexivity.
-  - eapply PathCons with (t := (At 4, m)).
+  - eapply PathCons with (t := (At 124, m)).
     + eapply StepGoto; [reflexivity|constructor|cbn; auto 10].
+      unfold input_range, input_lower, input_upper; lia.
     + econstructor; [eapply StepAssign; try reflexivity; constructor|constructor].
 Qed.
 Example instantiated_interpreter_soundness X :

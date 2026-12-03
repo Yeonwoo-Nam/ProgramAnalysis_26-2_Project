@@ -45,8 +45,8 @@ Example arithmetic m : @eval example_memory m
   (ELt (ENeg (EMul (EInt 2) (EInt 3))) (EInt 0)) 1.
 Proof. change (@eval example_memory m (ELt (ENeg (EMul (EInt 2) (EInt 3))) (EInt 0))
   (if Z.ltb (- (2 * 3)) 0 then 1 else 0)). repeat constructor. Qed.
-Example arbitrary_input_sum m n : @eval example_memory m (EAdd ERead ERead) n.
-Proof. replace n with (n + 0)%Z by lia. repeat constructor. Qed.
+Example input_endpoint_sum m : @eval example_memory m (EAdd ERead ERead) (124 + 260523).
+Proof. constructor; constructor; unfold input_range, input_lower, input_upper; lia. Qed.
 
 (* Sugar is an expression at every depth; the scopes preserve arithmetic
    precedence inside a comparison. *)
@@ -59,21 +59,25 @@ Proof.
   repeat constructor.
 Qed.
 Example inequality_copies_input m :
-  eval example_memory m (ERead <> EInt 0)%expr 2.
+  eval example_memory m (ERead <> EInt 125)%expr 2.
 Proof.
   change (eval example_memory m
-    (EAdd (ELt ERead (EInt 0)) (ELt (EInt 0) ERead)) (1 + 1)%Z).
+    (EAdd (ELt ERead (EInt 125)) (ELt (EInt 125) ERead)) (1 + 1)%Z).
   constructor.
-  - apply EvalLt with (u := -1) (v := 0); constructor.
-  - apply EvalLt with (u := 0) (v := 1); constructor.
+  - apply EvalLt with (u := 124) (v := 125); constructor.
+    unfold input_range, input_lower, input_upper; lia.
+  - apply EvalLt with (u := 125) (v := 126); constructor.
+    unfold input_range, input_lower, input_upper; lia.
 Qed.
-Example input_guard_both m :
+Example input_guard_true_only m :
   @assume example_memory ERead true (fun m' => m' = m) m /\
-  @assume example_memory ERead false (fun m' => m' = m) m.
+  ~ @assume example_memory ERead false (fun m' => m' = m) m.
 Proof.
-  split; split; try reflexivity.
-  - exists 1. split; [constructor|discriminate].
-  - exists 0. split; [constructor|reflexivity].
+  split.
+  - split; [reflexivity|]. exists 124. split; [constructor|discriminate].
+    unfold input_range, input_lower, input_upper; lia.
+  - intros [_ [z [He Hz]]]. cbn in Hz. subst z. inversion He; subst.
+    unfold input_range, input_lower, input_upper in *. lia.
 Qed.
 
 Definition two_inputs : set Memory :=
