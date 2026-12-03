@@ -77,8 +77,9 @@ P1 means an initialized integer is congruent to 123 modulo 260401.
 P2 means two distinct initialized integer variables have mathematical sum 123.
 Every reachable prefix is included, including the initial and final states and
 states before a later fault. The analyzer makes no fault-freedom or termination
-claim. `ABSENT` excludes both properties, `MAYBE` retains candidates without
-claiming witnesses, and `UNKNOWN` never represents successful absence.
+claim. The CLI prints the possible locations as `(label, location)` tuples,
+including both variables from each P2 candidate. An empty line excludes both
+properties. Invalid programs exit with an error.
 
 The implementation retains interval/congruence and two residue components
 (109 and 2389), plus finite location sets and undefined-value flags. Relations
@@ -95,8 +96,8 @@ invariant acceptance test.
 
 Four analysis controls are exposed at runtime; three further tuning choices are
 currently defined in Gallina source. These controls trade precision and
-computation cost while preserving soundness. Coarser settings can produce more
-`MAYBE` results while keeping reported absence sound.
+computation cost while preserving soundness. Coarser settings can report more
+candidate locations.
 
 | Control | Current default | Access | Effect and soundness conditions |
 | --- | --- | --- | --- |
@@ -125,7 +126,7 @@ execution budget is separate.
 
 Commands use `watercheck/_build/default/bin/main.exe -analyze -stats FILE`.
 
-| Program | Checked result | Candidates | Explanation |
+| Program | Analysis verdict | Internal candidates | Explanation |
 | --- | --- | ---: | --- |
 | `examples/1.d` | ABSENT | 0 | Residue/interval and relational constraints exclude P1 and P2 throughout execution. |
 | `examples/2.d` | ABSENT | 0 | Joined numeric values and pair constraints still exclude both properties. |
@@ -308,12 +309,13 @@ All these public proofs print `Closed under the global context`.
   stored pair constraint. Traces include pointers, alias joins, nested repeat,
   computed goto, faults, repeated reads, and integer wrapping.
 
-[`tests/test_watercheck.py`](../../tests/test_watercheck.py) passes **520** CLI
+[`tests/test_watercheck.py`](../../tests/test_watercheck.py) passes **521** CLI
 and differential checks. The differential checks compare the native interpreter
 with the extracted concrete oracle on input boundaries, arithmetic and overflow,
 normal and ghost goto targets, control flow, independent reads, pointers, and
-faults. CLI checks cover classification, invalid options, copy parity, independent
-inputs, narrowing, and the supplied examples.
+faults. CLI checks cover the skeleton's tuple format, invalid options, independent
+inputs, narrowing, and the supplied examples. The OCaml checks also verify copy
+parity on the internal P2 candidates.
 
 The extraction manifest records source and generated-source SHA-256 hashes,
 tool versions, and mappings. The generated core has zero occurrences of
@@ -403,10 +405,8 @@ optional performance improvements.
 Joins lose path correlation, finite residue components lose cross-modulus
 correlation, overflow can force coarse numeric fallback, and widening can lose
 bounds. The residue product cap deliberately trades precision for bounded work.
-The well-founded solver runs until its worklist is empty. Every valid input
-returns `ABSENT` or `MAYBE`; `UNKNOWN` means invalid formal input only. A `MAYBE`
-result needs case-specific explanation; enabling narrowing does not guarantee
-an absence result.
+The well-founded solver runs until its worklist is empty. A report with candidate
+locations needs case-specific explanation.
 
 ## Trust base and manual review guide
 
@@ -423,17 +423,15 @@ in commit `cd2bf60` (`project3 skeleton`).
 | **Formal semantics and watermark definitions:** [`Semantics.v`](../../src/Project3/Skeleton/Semantics.v), word arithmetic in [`Syntax.v`](../../src/Project3/Skeleton/Syntax.v), and CFG construction/dispatch in [`ControlFlow.v`](../../src/Project3/Skeleton/ControlFlow.v). | **No — our new Rocq specification.** `src/Project3/Skeleton/` is our model of the skeleton, not supplied code. | `eval`, `step`, `reachable`, P1/P2, wrapping, repeat/ghost labels, and goto behavior express the intended source semantics. The theorem uses our compiled CFG, so its agreement with intended source control flow requires review. |
 | **The claim being proved:** public theorem statements in [`Soundness.v`](../../src/Project3/Executable/Soundness.v). | **No — newly written by us.** | `analyze_checked_sound` covers formally reachable states; `analyze_absence_sound` excludes P1/P2 for a checked empty candidate list. Confirm that this is the desired claim. |
 | **Parsing and labeling:** [`lexer.mll`](../../watercheck/lib/lexer.mll), [`parser.mly`](../../watercheck/lib/parser.mly), and `Cmd.relabel` in [`syntax.ml`](../../watercheck/lib/syntax.ml). | **Yes — unchanged supplied skeleton code.** | These remain trusted for interpreting source text. If the supplied front end is accepted as trusted, there is no new implementation here to audit. Our formal AST and conversion must still agree with its output. |
-| **Reference execution behavior:** concrete expression interpreter, CFG, and `trans_intp` in [`analyzer.ml`](../../watercheck/lib/analyzer.ml). | **Yes — these portions are unchanged.** The file's abstract-analysis tail was modified separately. | Use this supplied behavior when reviewing our new formal semantics. This interpreter is a semantic reference and differential-test target; it is not called by the production abstract analysis. |
+| **Reference execution behavior:** concrete expression interpreter, CFG, and `trans_intp` in [`analyzer.ml`](../../watercheck/lib/analyzer.ml). | **Partly.** The concrete input rule enforces the revised bounds. | The concrete interpreter is the differential-test reference. Check that the input range agrees with the formal semantics. |
 | **AST and configuration conversion:** [`verified_bridge.ml`](../../watercheck/lib/verified_bridge.ml). | **No — newly written by us.** | Every constructor/operator conversion preserves meaning, labels and integers convert exactly, source width comes from `Sys.int_size`, and the widening delay remains nonnegative for the extracted `N` representation. |
-| **Analysis invocation and printed verdict:** the analysis wrappers at the end of [`analyzer.ml`](../../watercheck/lib/analyzer.ml), the `-analyze` path in [`main.ml`](../../watercheck/bin/main.ml), and result formatting in [`verified_bridge.ml`](../../watercheck/lib/verified_bridge.ml). | **No — changed or newly written by us.** The first two files existed in the skeleton, but these analysis paths are our changes. | The CLI invokes the extracted entry point on the parsed program. Only `Checked` with empty candidates prints `ABSENT`; `Unknown`, exceptions, and incomplete results cannot become successful absence. |
+| **Analysis invocation and output:** [`analyzer.ml`](../../watercheck/lib/analyzer.ml), [`main.ml`](../../watercheck/bin/main.ml), and [`verified_bridge.ml`](../../watercheck/lib/verified_bridge.ml). | **Partly.** The printed tuples use the skeleton format. | The CLI invokes the extracted entry point on the parsed program. Check the conversion of labels and candidate locations, the empty line for a checked empty result, and the error exit for `Unknown`. |
 | **Extraction configuration and build wiring:** [`ExtractWatercheck.v`](../../extraction/ExtractWatercheck.v), the Watercheck targets in the root [`Makefile`](../../Makefile), and the Dune dependency wiring. | **No — extraction is new, the Makefile is our extended Rocq infrastructure, and the relevant skeleton Dune declarations were modified.** | Standard representation mappings are appropriate and the executable links the freshly extracted core. Abstract arithmetic uses Zarith; source wrapping is modeled in Gallina. Source hashes help detect stale artifacts but do not prove extraction or compiler correctness. |
 
 If the supplied skeleton is accepted as a trusted starting point, the parsing,
-labeling, and reference-interpreter rows identify **pre-existing trust**, rather
-than new code introduced by our implementation. The new review work is our
-specification and theorem statements, the bridge, changed verdict path, and
-extraction/build configuration. The unchanged reference interpreter still needs
-to be understood well enough to compare it with our formal model.
+labeling, and shared parts of the reference interpreter identify **pre-existing
+trust**. Review the specification and theorem statements, the bridge and tuple
+projection, the revised input check, and the extraction/build configuration.
 
 In particular, confirm these choices in the specification:
 
@@ -444,8 +442,7 @@ In particular, confirm these choices in the specification:
 - Repeat enters its body before testing; goto handles normal and ghost labels,
   and invalid integer targets terminate.
 - Reachability includes initial/final states and prefixes before later faults.
-  Watermark absence does not establish termination or fault freedom, and
-  `MAYBE` does not establish the existence of a watermark.
+  The analysis reports possible locations. The absence theorem concerns P1 and P2.
 
 The main remaining verification gap is **source-to-model correspondence**.
 Parsing, labeling, conversion, and agreement of our formal semantics with the

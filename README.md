@@ -82,11 +82,13 @@ watercheck/_build/default/bin/main.exe -analyze -stats watercheck/examples/4.d
 watercheck/_build/default/bin/main.exe -analyze -no-narrow watercheck/examples/3.d
 ```
 
-`-analyze` returns `ABSENT` or `MAYBE` for every valid program. `ABSENT`
-excludes both watermark properties at every reachable point. `MAYBE` lists
-possible P1 variables and P2 pairs; these are possible watermarks, not witnesses.
-`UNKNOWN: invalid-program` is reserved for an invalid formal input (unsupported
-width, duplicate labels, or out-of-range literals). Syntax errors are CLI errors.
+`Analyzer.watermarks` returns `(Cmd.lbl * Loc.t) list`. With `-analyze`, the CLI
+prints one line of `(label, location)` entries separated by `; `. Normal and
+ghost labels print as numbers, and the final point prints as `end`. Each
+possible P1 variable contributes one entry and each possible P2 pair contributes
+an entry for each variable. Duplicate entries are removed. An empty line excludes
+both watermark properties at every reachable point. Invalid programs exit with
+an error.
 P1 means `x mod 260401 = 123`; P2 means two distinct integer variables have
 mathematical sum 123. Analysis includes execution prefixes, including programs
 that later fault; absence does not assert fault freedom or program termination.
@@ -110,8 +112,9 @@ A ceiling above 2389 has the same size effect as 2389; the growth delay still
 applies. Interval/congruence constraints remain available.
 
 Interval and residue narrowing run to stabilization by default. `-no-narrow`
-disables them; `-narrow` explicitly enables them. Neither flag takes a round count. `-stats` prints
-updates, widening count, candidate count, and elapsed time.
+disables them; `-narrow` explicitly enables them. Neither flag takes a round count.
+`-stats` prints updates, widening count, the count of internal P1 and P2
+candidates, and elapsed time to stderr.
 
 ```sh
 watercheck/_build/default/bin/main.exe -analyze \
@@ -151,7 +154,7 @@ concrete execution reads one integer:
 printf '124\n' | watercheck/_build/default/bin/main.exe -tintp watercheck/examples/3.d
 ```
 
-The four supplied examples produce `ABSENT`, `ABSENT`, `MAYBE`, and `MAYBE`.
+Examples 1 and 2 print empty lines. Examples 3 and 4 print candidate locations.
 See the [implementation plan](doc/project3/project3_plan.md),
 [evaluation and verification record](doc/project3/evaluation.md), and
 [reproducible measurements](doc/project3/benchmark_results.json).

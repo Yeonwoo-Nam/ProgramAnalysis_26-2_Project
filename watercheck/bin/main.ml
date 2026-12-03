@@ -48,20 +48,18 @@ let main () =
   (if !opt_tintp then
      Analyzer.(trans_intp pgm |> Mem.string_of_t |> print_endline));
   (if !opt_analyze then
-     let started = Unix.gettimeofday () in
-     let result = Analyzer.analysis ~widen_delay:!opt_widen_delay
-         ~residue_limit:!opt_residue_limit ~residue_delay:!opt_residue_delay
-         ~narrow:!opt_narrow pgm in
-     print_endline (Verified_bridge.format result);
-     if !opt_stats then
-       Printf.eprintf "%s elapsed=%.6fs\n%!" (Verified_bridge.statistics result)
-         (Unix.gettimeofday () -. started));
+     Analyzer.(
+       let started = Unix.gettimeofday () in
+       let result = analysis ~widen_delay:!opt_widen_delay
+           ~residue_limit:!opt_residue_limit ~residue_delay:!opt_residue_delay
+           ~narrow:!opt_narrow pgm in
+       result |> watermarks
+       |> List.map (fun (l, w) -> "(" ^ string_of_lbl l ^ ", " ^ w ^ ")")
+       |> String.concat "; " |> print_endline;
+       if !opt_stats then
+         Printf.eprintf "%s elapsed=%.6fs\n%!" (Verified_bridge.statistics result)
+           (Unix.gettimeofday () -. started)));
   if not (!opt_pp || !opt_tab || !opt_tintp || !opt_analyze) then
-    print_endline "Please provide an option! (-pp, -tab, -tintp, -analyze)"
+    print_endline "Please provide an option! (-pp, -tab, -intp, -analyze)"
 
-let () =
-  try main () with
-  | Lexer.SyntaxError message | Analyzer.Type_error message
-  | Sys_error message | Failure message | Invalid_argument message ->
-      prerr_endline ("ERROR: " ^ message); exit 2
-  | Parser.Error -> prerr_endline "ERROR: invalid D syntax"; exit 2
+let () = main ()

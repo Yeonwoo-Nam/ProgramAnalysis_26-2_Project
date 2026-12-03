@@ -214,4 +214,21 @@ let trans_intp (prog : Cmd.lbl_t) : Mem.t =
 type abs_sem = Verified_bridge.Core.result
 
 let analysis = Verified_bridge.analyze
-let watermarks = Verified_bridge.watermarks
+
+let watermarks (sem : abs_sem) : (Cmd.lbl * Loc.t) list =
+  let module Bridge = Verified_bridge in
+  match Bridge.watermarks sem with
+  | Error () -> failwith (Bridge.reason ())
+  | Ok marks ->
+      let locations = function
+        | Bridge.Core.P1At (point, x) -> [ (Bridge.label point, x) ]
+        | P2At (point, x, y) ->
+            let label = Bridge.label point in
+            [ (label, x); (label, y) ]
+      in
+      let compare (label1, x) (label2, y) =
+        match Cmd.compare_lbl label1 label2 with
+        | 0 -> String.compare x y
+        | order -> order
+      in
+      List.concat_map locations marks |> List.sort_uniq compare

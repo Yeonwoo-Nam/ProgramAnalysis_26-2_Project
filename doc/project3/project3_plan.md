@@ -27,8 +27,8 @@ Success means:
 - The analyzer covers every successful execution prefix of the agreed source
   semantics, including initial and final memories.
 - Every reported watermark absence follows from a checked Rocq theorem.
-- Valid inputs always produce ABSENT or MAYBE. Malformed inputs and runtime
-  failures cannot be presented as watermark absence.
+- Valid programs produce a list of possible watermark locations. The absence
+  result requires a successful analysis with an empty candidate list.
 - The computational core extracts without unresolved informative axioms.
 - The extracted code builds with the skeleton's OCaml 5.3.0 toolchain.
 - Tests and measurements explain correctness, precision, time, and memory.
@@ -642,10 +642,11 @@ Candidate := P1Candidate(point, variable)
 `analyze_valid_total` proves every valid program returns `Checked`.
 `analyze_unknown_iff_invalid` characterizes `Unknown` exactly by failed input
 validation. There is no `InvariantRejected` or convergence-failure constructor.
-`Checked` with no watermark candidates prints `ABSENT`; a nonempty list prints
-`MAYBE`. Candidates describe possible watermark locations, not proposed solver
-invariants or concrete witnesses. Invalid syntax is a CLI error. Conversion
-and deterministic ordering preserve source names and program-point labels.
+The skeleton's `Analyzer.watermarks` interface projects the candidates to
+`(Cmd.lbl * Loc.t) list`. It emits one entry per P1 location and both locations
+of each P2 pair, then sorts and deduplicates the entries. The CLI prints the
+list as `(label, location)` tuples separated by `; `, with `end` for the final
+point. An empty result prints a blank line. Invalid programs exit with an error.
 
 ### 7.4 Proper interval and residue narrowing
 
@@ -849,7 +850,7 @@ never a cached or partially printed absence result.
 | P2 | Distinct-variable requirement, constants summing to 123, copied integers whose mathematical sum is even, and conditional/mixed-tag templates. |
 | Control flow | Both branch outcomes, unreachable branches, nested repeat, first-iteration body entry, ghost-label goto, computed targets, invalid and negative targets, and nonterminating cycles. |
 | Certification | Reject known invalid candidates: missing required entry coverage, an unreachable marker at a concretely reachable point, or a successor narrowed to exclude a known execution. Omitted solver edges must not bypass the checker's own closure checks. |
-| Result handling | Valid inputs return ABSENT or MAYBE; Unknown is equivalent to invalid formal input. |
+| Result handling | Valid programs print the skeleton's tuple list. Invalid formal input gives `Unknown` in the core and an error in the CLI. |
 | Optional narrowing | Verify descent, inclusion stabilization, concrete trace coverage in both modes, and propagation beyond three sweeps. |
 
 Use a small executable concrete semantics in Rocq, parameterized by a finite

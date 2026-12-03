@@ -36,10 +36,10 @@ def main():
         subprocess.run(["opam", "exec", f"--switch={ROOT / 'watercheck'}", "--", "dune", "build",
                         "--root", str(project), "bin/main.exe"], check=True, cwd=temp, timeout=60)
         exe = project / "_build/default/bin/main.exe"
-        for name, status in [("1.d","ABSENT"),("4.d","MAYBE")]:
+        for name, expected in [("1.d", "\n"), ("4.d", "(24, xp); (26, xp); (27, xp); (end, xp)\n")]:
             p = subprocess.run([str(exe), "-analyze", str(project / "examples" / name)],
                                check=True, text=True, capture_output=True, cwd=temp, timeout=15)
-            if not p.stdout.startswith(status):
+            if p.stdout != expected:
                 raise SystemExit(f"packaged analyzer regression: {name}: {p.stdout}")
         print("Standalone OCaml package checks passed (no Rocq invocation in this phase).", flush=True)
         if args.rocq:

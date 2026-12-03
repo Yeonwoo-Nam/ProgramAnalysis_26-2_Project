@@ -179,6 +179,22 @@ let unit_tests () =
   ensure "overflow bypasses inverse arithmetic" (C.memb (numbers (filtered a e true) "x") (Z.of_int max_int));
   let invalid = C.Sequence(z 1,C.Assign(z 1,"x",C.Lit Z.zero),C.Assign(z 2,"y",C.Lit Z.zero)) in
   ensure "duplicate labels invalid" (C.analyze width (z 3) C.default_residue_policy false invalid=C.Unknown);
+  ensure "invalid analysis cannot return an empty watermark list"
+    (match Analyzer.watermarks C.Unknown with
+     | exception Failure message -> message = B.reason ()
+     | _ -> false);
+  let marks = Analyzer.watermarks (Analyzer.analysis (parse "repeat x:=123 while 0")) in
+  ensure "skeleton watermark API preserves typed labels"
+    (marks = [Syntax.Cmd.Ghost 3, "x"; Syntax.Cmd.End, "x"]);
+  ensure "copied sum must be even"
+    (match B.watermarks (B.analyze (parse "x:=readInt-124; y:=x")) with
+     | Ok marks -> List.mem (C.P1At (C.End,"x")) marks &&
+         not (List.exists (function C.P2At _ -> true | _ -> false) marks)
+     | Error () -> false);
+  ensure "independent shifted reads may sum to 123"
+    (match B.watermarks (B.analyze (parse "x:=readInt-124; y:=readInt-124")) with
+     | Ok marks -> List.mem (C.P2At (C.End,"x","y")) marks
+     | Error () -> false);
   ensure "31 bit profile" (match C.analyze (z 31) (z 3) C.default_residue_policy false (B.program(parse "x:=123")) with
       | C.Checked(_,C.P1At(C.End,"x")::_,_,_) -> true
       | C.Checked(_,marks,_,_) -> List.mem (C.P1At(C.End,"x")) marks | _ -> false);

@@ -34,50 +34,54 @@ def main():
             return run([BIN, "-analyze", *options, source])
 
         cases = [
-            ("x:=0", "ABSENT"),
-            ("x:=123", "MAYBE"),
-            ("x:=260524", "MAYBE"),
-            ("x:=-260278", "MAYBE"),
-            ("x:=60; y:=63", "MAYBE"),
-            ("x:=122", "ABSENT"),
-            ("x:=124", "ABSENT"),
-            ("x:=readInt; y:=x", "ABSENT"),
-            ("x:=readInt; y:=readInt", "ABSENT"),
-            ("x:=readInt; if x then y:=0 else y:=123", "ABSENT"),
-            ("x:=0; repeat x:=x+1 while x<100", "ABSENT"),
-            ("p:=&x; *p:=123", "MAYBE"),
-            ("x:=y", "ABSENT"),
-            ("x:=&y; z:=+x", "ABSENT"),
-            ("x:=0; repeat x:=x while 1", "ABSENT"),
+            ("x:=0", ""),
+            ("x:=123", "(end, x)"),
+            ("x:=260524", "(end, x)"),
+            ("x:=-260278", "(end, x)"),
+            ("x:=60; y:=63", "(end, x); (end, y)"),
+            ("x:=123; y:=0", "(3, x); (end, x); (end, y)"),
+            ("repeat x:=123 while 0", "(3, x); (end, x)"),
+            ("x:=122", ""),
+            ("x:=124", ""),
+            ("x:=readInt; y:=x", ""),
+            ("x:=readInt; y:=readInt", ""),
+            ("x:=readInt; if x then y:=0 else y:=123", ""),
+            ("x:=0; repeat x:=x+1 while x<100", ""),
+            ("p:=&x; *p:=123", "(end, x)"),
+            ("x:=y", ""),
+            ("x:=&y; z:=+x", ""),
+            ("x:=0; repeat x:=x while 1", ""),
+            ("r:=readInt-readInt", "(end, r)"),
         ]
         for text, expected in cases:
             p = analyze(text)
-            require(p.returncode == 0 and p.stdout.startswith(expected), (text, p))
-        p = analyze("x:=readInt-124; y:=x")
-        require(p.returncode == 0 and p.stdout.startswith("MAYBE") and
-                "P2 (" not in p.stdout, "copied sum must be even")
-        p = analyze("x:=readInt-124; y:=readInt-124")
-        require(p.returncode == 0 and "P2 (END, x, y)" in p.stdout,
-                "independent shifted reads may sum to 123")
-        p = analyze("r:=readInt-readInt")
-        require(p.returncode == 0 and "P1 (END, r)" in p.stdout,
-                "independent reads may differ by 123")
+            require(p.returncode == 0 and p.stdout == expected + "\n", (text, p))
+        p = analyze("x:=123", "-stats")
+        require(p.returncode == 0 and p.stdout == "(end, x)\n" and
+                "candidates=1" in p.stderr, p)
         p = analyze("x:=0; repeat x:=x+1 while x<100", "-narrow")
-        require(p.stdout.startswith("ABSENT"), p)
+        require(p.returncode == 0 and p.stdout == "\n", p)
         for options in [("-residue-limit", "1", "-residue-delay", "0"),
                         ("-residue-limit", "1000000", "-residue-delay", "1000")]:
             p = analyze("x:=0; repeat x:=x+1 while x<100", *options)
-            require(p.returncode == 0 and p.stdout.startswith("ABSENT"), p)
+            require(p.returncode == 0 and p.stdout == "\n", p)
         for text, options in [("x:=", []), ("x:=123", ["-widen-delay", "-1"]),
                               ("x:=123", ["-residue-limit", "-1"]),
                               ("x:=123", ["-residue-delay", "-1"]),
                               ("x:=123", ["-narrow-rounds", "1001"]),
                               ("x:=123", ["-fuel", "0"])]:
             p = analyze(text, *options)
-            require(p.returncode != 0 and "ABSENT" not in p.stdout, p)
-        for n, expected in [(1, "ABSENT"), (2, "ABSENT"), (3, "MAYBE"), (4, "MAYBE")]:
+            require(p.returncode != 0 and p.stdout == "", p)
+        examples = [
+            (1, ""),
+            (2, ""),
+            (3, "(6, x); (6, y); (7, x); (7, y); (8, x); (8, y); "
+                "(9, x); (9, y); (end, x); (end, y)"),
+            (4, "(24, xp); (26, xp); (27, xp); (end, xp)"),
+        ]
+        for n, expected in examples:
             p = run([BIN, "-analyze", SWITCH / f"examples/{n}.d"])
-            require(p.returncode == 0 and p.stdout.startswith(expected), (n, p))
+            require(p.returncode == 0 and p.stdout == expected + "\n", (n, p))
 
         def differential(text, inputs=(), expected=None):
             source.write_text(text + "\n")

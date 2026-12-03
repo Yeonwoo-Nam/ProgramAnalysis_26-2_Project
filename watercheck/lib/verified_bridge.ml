@@ -55,17 +55,12 @@ let point = function
   | Ghost n -> "G" ^ Z.to_string n
   | End -> "END"
 
-let candidate = function
-  | Core.P1At (p, x) -> Printf.sprintf "P1 (%s, %s)" (point p) x
-  | P2At (p, x, y) -> Printf.sprintf "P2 (%s, %s, %s)" (point p) x y
+let label : Core.point -> Syntax.Cmd.lbl = function
+  | Core.Normal n -> Normal (Z.to_int n)
+  | Ghost n -> Ghost (Z.to_int n)
+  | End -> End
 
 let reason () = "invalid-program"
-
-let format = function
-  | Core.Unknown -> "UNKNOWN: " ^ reason ()
-  | Checked (_, [], _, _) -> "ABSENT: P1 and P2 excluded from every reachable state"
-  | Checked (_, marks, _, _) ->
-      "MAYBE: watermark candidates\n" ^ String.concat "\n" (List.map candidate marks)
 
 let statistics = function
   | Core.Unknown -> ""
