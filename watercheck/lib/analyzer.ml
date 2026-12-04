@@ -213,7 +213,7 @@ let trans_intp (prog : Cmd.lbl_t) : Mem.t =
    explicit and cannot become a successful empty watermark list. *)
 type abs_sem = Verified_bridge.Core.result
 
-let analysis = Verified_bridge.analyze
+let analysis (prog : Cmd.lbl_t) : abs_sem = Verified_bridge.analyze prog
 
 let watermarks (sem : abs_sem) : (Cmd.lbl * Loc.t) list =
   let module Bridge = Verified_bridge in

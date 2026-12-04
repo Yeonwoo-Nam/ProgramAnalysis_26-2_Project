@@ -183,7 +183,13 @@ let unit_tests () =
     (match Analyzer.watermarks C.Unknown with
      | exception Failure message -> message = B.reason ()
      | _ -> false);
-  let marks = Analyzer.watermarks (Analyzer.analysis (parse "repeat x:=123 while 0")) in
+  let module Grading_api : sig
+    type abs_sem
+
+    val analysis : Syntax.Cmd.lbl_t -> abs_sem
+    val watermarks : abs_sem -> (Syntax.Cmd.lbl * Analyzer.Loc.t) list
+  end = Analyzer in
+  let marks = Grading_api.watermarks (Grading_api.analysis (parse "repeat x:=123 while 0")) in
   ensure "skeleton watermark API preserves typed labels"
     (marks = [Syntax.Cmd.Ghost 3, "x"; Syntax.Cmd.End, "x"]);
   ensure "copied sum must be even"

@@ -50,7 +50,7 @@ let main () =
   (if !opt_analyze then
      Analyzer.(
        let started = Unix.gettimeofday () in
-       let result = analysis ~widen_delay:!opt_widen_delay
+       let result = Verified_bridge.analyze ~widen_delay:!opt_widen_delay
            ~residue_limit:!opt_residue_limit ~residue_delay:!opt_residue_delay
            ~narrow:!opt_narrow pgm in
        result |> watermarks
