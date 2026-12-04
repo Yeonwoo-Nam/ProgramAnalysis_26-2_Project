@@ -12,8 +12,8 @@ let parse_file path =
   Fun.protect ~finally:(fun () -> close_in ch)
     (fun () -> Parser.prog Lexer.read (Lexing.from_channel ch))
 (* Certificate-specific tests use the ascending result; trace tests cover both modes. *)
-let checked ?(narrow=false) ?(widen_delay=3) ?(residue_limit=32) ?(residue_delay=2) p =
-  match B.analyze ~narrow ~widen_delay ~residue_limit ~residue_delay p with
+let checked ?(narrow=false) ?widen_delay ?(residue_limit=32) ?(residue_delay=2) p =
+  match B.analyze ~narrow ?widen_delay ~residue_limit ~residue_delay p with
   | C.Checked (i, _, _, _) -> i
   | Unknown -> failwith (B.reason ())
 let entry p = C.Normal (z p.Syntax.Cmd.lbl)
@@ -332,7 +332,7 @@ let oracle path inputs =
   | C.FaultOrInputExhausted -> print_endline "FAULT"
   | C.ExecutionBudgetExhausted -> failwith "oracle budget exhausted"
 
-let benchmark ?(widen_delay=3) ?(residue_limit=32) ?(residue_delay=2) path narrow =
+let benchmark ?(widen_delay=B.default_widen_delay) ?(residue_limit=32) ?(residue_delay=2) path narrow =
   if widen_delay < 0 then invalid_arg "widening delay must be nonnegative";
   let allocated_before = Gc.allocated_bytes () in
   let before = Gc.quick_stat () in
@@ -364,8 +364,9 @@ let benchmark ?(widen_delay=3) ?(residue_limit=32) ?(residue_delay=2) path narro
 let () = match Array.to_list Sys.argv with
   | [_] -> unit_tests ()
   | _::"--oracle"::path::inputs -> oracle path inputs
+  | [_;"--benchmark-default-widen-delay"] -> print_int B.default_widen_delay; print_newline ()
   | [_;"--benchmark";path;narrow] -> benchmark path (bool_of_string narrow)
   | [_;"--benchmark";path;narrow;delay;limit;growth] ->
       benchmark ~widen_delay:(int_of_string delay) ~residue_limit:(int_of_string limit)
         ~residue_delay:(int_of_string growth) path (bool_of_string narrow)
-  | _ -> failwith "usage: checks.exe [--oracle FILE INPUT... | --benchmark FILE true|false [WIDEN_DELAY RESIDUE_LIMIT RESIDUE_DELAY]]"
+  | _ -> failwith "usage: checks.exe [--oracle FILE INPUT... | --benchmark-default-widen-delay | --benchmark FILE true|false [WIDEN_DELAY RESIDUE_LIMIT RESIDUE_DELAY]]"

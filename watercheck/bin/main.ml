@@ -8,7 +8,7 @@ let opt_pp = ref false
 let opt_tab = ref false
 let opt_tintp = ref false
 let opt_analyze = ref false
-let opt_widen_delay = ref 3
+let opt_widen_delay = ref Verified_bridge.default_widen_delay
 let opt_residue_limit = ref 32
 let opt_residue_delay = ref 2
 let opt_narrow = ref true
@@ -25,7 +25,8 @@ let main () =
       ( "-analyze",
         Arg.Unit (fun _ -> opt_analyze := true),
         "Watercheck analyzer" );
-      ("-widen-delay", Arg.Set_int opt_widen_delay, "updates before widening (default 3)");
+      ("-widen-delay", Arg.Set_int opt_widen_delay,
+        Printf.sprintf "updates before widening (default %d)" Verified_bridge.default_widen_delay);
       ("-residue-limit", Arg.Set_int opt_residue_limit, "residue size ceiling on detected cycles (default 32)");
       ("-residue-delay", Arg.Set_int opt_residue_delay, "cyclic residue-growth updates before aggressive widening (default 2)");
       ("-narrow", Arg.Set opt_narrow, "enable narrowing to stabilization (default on)");

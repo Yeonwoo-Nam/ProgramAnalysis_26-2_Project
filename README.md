@@ -94,7 +94,7 @@ P1 means `x mod 260401 = 123`; P2 means two distinct integer variables have
 mathematical sum 123. Analysis includes execution prefixes, including programs
 that later fault; absence does not assert fault freedom or program termination.
 
-`-widen-delay N` delays interval/product widening (default 3 updates per point).
+`-widen-delay N` delays interval/product widening (default 10 updates per point).
 Residue widening is adaptive:
 
 - Acyclic merges retain their finite residue unions, including unions above 32.
@@ -119,7 +119,7 @@ candidates to stderr.
 
 ```sh
 watercheck/_build/default/bin/main.exe -analyze \
-  -widen-delay 3 -residue-limit 64 -residue-delay 2 program.d
+  -widen-delay 10 -residue-limit 64 -residue-delay 2 program.d
 ```
 
 Both analysis phases terminate without fuel or a step limit.
@@ -202,7 +202,7 @@ customize the repetition count and output location with:
 ```sh
 python3 scripts/benchmark_watercheck.py \
   --repetitions 20 \
-  --widen-delay 3 --residue-limit 64 --residue-delay 2 \
+  --widen-delay 10 --residue-limit 64 --residue-delay 2 \
   --output /tmp/watercheck-benchmarks.json
 ```
 

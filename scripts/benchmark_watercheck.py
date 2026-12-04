@@ -22,12 +22,14 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--repetitions", type=int, default=5)
     parser.add_argument("--output", type=Path, default=ROOT / "doc/project3/benchmark_results.json")
-    parser.add_argument("--widen-delay", type=int, default=3)
+    parser.add_argument("--widen-delay", type=int, help="updates before widening (uses the analyzer default if omitted)")
     parser.add_argument("--residue-limit", type=int, default=32)
     parser.add_argument("--residue-delay", type=int, default=2)
     args = parser.parse_args()
     if args.repetitions < 1:
         parser.error("repetitions must be positive")
+    if args.widen_delay is None:
+        args.widen_delay = int(output([str(BENCH), "--benchmark-default-widen-delay"]))
     if min(args.widen_delay, args.residue_limit, args.residue_delay) < 0:
         parser.error("widening controls must be nonnegative")
     cases = {f"example{i}": (SWITCH / f"examples/{i}.d").read_text() for i in range(1, 5)}

@@ -102,7 +102,7 @@ candidate locations.
 
 | Control | Current default | Access | Effect and soundness conditions |
 | --- | --- | --- | --- |
-| Widening delay | `3` | CLI: `-widen-delay N` | Allows N updates per point before interval/product widening. Residue acceleration also waits for this phase. Any finite, nonnegative N is sound. |
+| Widening delay | `10` | CLI: `-widen-delay N` | Allows N updates per point before interval/product widening. Residue acceleration also waits for this phase. Any finite, nonnegative N is sound. |
 | Narrowing | On | CLI: `-no-narrow` disables it; `-narrow` enables it | Runs interval and residue narrowing to stabilization, potentially recovering precision at additional cost. Residue intersections do not apply the widening ceiling. Reachable-state coverage is proved in either mode. |
 | Residue widening limit | `32` distinct residues per modulus | CLI: `-residue-limit N` | Caps a growing component only on detected dependency cycles. Acyclic finite unions and stable components are preserved. Any nonnegative limit is sound; ceilings above 2389 have the same size effect as 2389. |
 | Cyclic residue growth delay | `2` | CLI: `-residue-delay N` | After N prior residue-growing cyclic updates at a destination, further growth widens to `RAll` when widening is active, even below the size ceiling. Any finite, nonnegative N is sound. |
@@ -329,8 +329,9 @@ Project12 source files and compares the regenerated OCaml hashes.
 ## Native performance
 
 [`benchmark_results.json`](benchmark_results.json) stores all raw runs and medians.
-Reproduce with `make watercheck-benchmark`. Five fresh native processes per case
-and setting ran on a Linux x86-64 Intel i9-12900KF machine with about 32 GB RAM.
+Pass `--widen-delay 3` to `scripts/benchmark_watercheck.py` to reproduce the
+widening setting used here. Five fresh native processes per case and setting
+ran on a Linux x86-64 Intel i9-12900KF machine with about 32 GB RAM.
 The runs use 63-bit source integers, input range `[124, 260523]`, widening delay 3,
 cyclic residue size ceiling 32, cyclic residue growth delay 2, residue product cap
 4096, and bounded reduction interval width at most 256. The table shows the

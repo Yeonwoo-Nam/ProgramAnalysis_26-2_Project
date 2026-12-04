@@ -45,7 +45,9 @@ let residue_policy ~residue_limit ~residue_delay =
   let residue_delay = Z.of_int residue_delay in
   Core.{residue_ceiling;residue_delay;track_cycles=true}
 
-let analyze ?(widen_delay = 3) ?(residue_limit = 32) ?(residue_delay = 2) ?(narrow = true) p =
+let default_widen_delay = 10
+
+let analyze ?(widen_delay = default_widen_delay) ?(residue_limit = 32) ?(residue_delay = 2) ?(narrow = true) p =
   if widen_delay < 0 then invalid_arg "widening delay must be nonnegative";
   Core.analyze (Z.of_int Sys.int_size) (Z.of_int widen_delay)
     (residue_policy ~residue_limit ~residue_delay) narrow (program p)
