@@ -113,11 +113,12 @@ let unit_tests () =
   let joined = numbers(C.lookup_state i C.End) "x" in
   ensure "acyclic goto does not trigger residue saturation"
     (size joined.C.vr.C.rleft=Some 40 && size joined.C.vr.C.rright=Some 40);
-  (* Small repeated loop growth can widen before reaching the size ceiling;
-     an unrelated stable singleton must survive aggressive residue widening. *)
+  (* With a short widening delay, small repeated residue growth can reach
+     top before the size ceiling. A stable singleton must survive. *)
   let p = parse "y:=7; x:=0; repeat x:=x+1 while x<100" in
-  let early = B.analyze ~narrow:false p in
-  let patient = B.analyze ~narrow:false ~residue_limit:2389 ~residue_delay:1000 p in
+  let widen_delay = 3 in
+  let early = B.analyze ~widen_delay ~narrow:false p in
+  let patient = B.analyze ~widen_delay ~narrow:false ~residue_limit:2389 ~residue_delay:1000 p in
   (match early,patient with
    | C.Checked(i,_,changes,_),C.Checked(j,_,patient_changes,_) ->
        ensure "repeated growth widens well before 32 residues" (Z.lt changes (z 32));
@@ -129,7 +130,7 @@ let unit_tests () =
        let x = numbers(C.lookup_state i body) "x" and y = numbers(C.lookup_state i body) "y" in
        ensure "loop growth reaches residue top" (x.C.vr.C.rleft=C.RS.RAll && x.C.vr.C.rright=C.RS.RAll);
        ensure "stable residue singleton survives" (size y.C.vr.C.rleft=Some 1 && size y.C.vr.C.rright=Some 1);
-       let narrowed = checked ~narrow:true p in
+      let narrowed = checked ~widen_delay ~narrow:true p in
        let recovered = numbers(C.lookup_state narrowed body) "x" in
        ensure "residue narrowing recovers finite sets above the widening ceiling"
          (size recovered.C.vr.C.rleft=Some 100 && size recovered.C.vr.C.rright=Some 100);
@@ -294,6 +295,7 @@ let unit_tests () =
     "x:=readInt; y:=x",[124];
     "x:=readInt; y:=x-x; z:=x+x",[260523];
     Printf.sprintf "x:=%d; r:=x+x" max_int,[];
+    Printf.sprintf "x:=%d; y:=x; x:=x+125" max_int,[];
     Printf.sprintf "x:=-%d-1; r:=x*(-1)" max_int,[];
     "x:=readInt; y:=readInt; r:=x*y",[124;260523];
     "x:=readInt; if x then y:=1 else y:=2",[124];

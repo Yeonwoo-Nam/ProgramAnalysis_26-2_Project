@@ -1,7 +1,7 @@
 # Project 3 benchmark results
 
-Retested on 2026-12-05 on an Intel Core i9-12900KF using revision `fbd793f`
-with the widening delay set to 10 in the working tree.
+Retested on 2026-12-05 on an Intel Core i9-12900KF using revision `b85d88b`
+with the relation-preserving assignment transfer in the working tree.
 The release build used OCaml 5.3.0, Dune 3.24.1, Menhir 20260209, and the
 four grader files from starter commit `cd2bf60`. Each case ran with
 `_build/default/bin/main.exe -analyze` with narrowing enabled, a widening
@@ -15,8 +15,12 @@ non-comment source lines.
 The variable count includes each distinct identifier in the parsed program,
 including assignment targets, address operands, and dereferences.
 
-**22 of 24** cases matched the expected result. The only false positive was
-`no-watermark/11.d`. The run of `watermark/12.d` hit the 30-second cutoff.
+**23 of 24** cases matched the expected result, with zero false positives.
+`watermark/12.d` hit the 30-second cutoff.
+
+`no-watermark/11.d` was the only classification change from the previous
+delay-10 run. Across the 23 cases completed in both runs, total wall-clock
+time went from 12.366 s to 12.200 s.
 
 | Case | Result | Expected result | Time (s) | Lines of code | Distinct variables |
 | --- | --- | --- | ---: | ---: | ---: |
@@ -26,23 +30,23 @@ including assignment targets, address operands, and dereferences.
 | [no-watermark/04.d](../../watercheck/examples/no-watermark/04.d) | None | No watermark | 0.002 | 2 | 2 |
 | [no-watermark/05.d](../../watercheck/examples/no-watermark/05.d) | None | No watermark | 0.005 | 12 | 4 |
 | [no-watermark/06.d](../../watercheck/examples/no-watermark/06.d) | None | No watermark | 0.002 | 5 | 4 |
-| [no-watermark/07.d](../../watercheck/examples/no-watermark/07.d) | None | No watermark | 0.009 | 6 | 2 |
-| [no-watermark/08.d](../../watercheck/examples/no-watermark/08.d) | None | No watermark | 0.003 | 6 | 3 |
-| [no-watermark/09.d](../../watercheck/examples/no-watermark/09.d) | None | No watermark | 0.566 | 26 | 20 |
-| [no-watermark/10.d](../../watercheck/examples/no-watermark/10.d) | None | No watermark | 2.829 | 53 | 22 |
-| [no-watermark/11.d](../../watercheck/examples/no-watermark/11.d) | Candidates | No watermark | 0.031 | 8 | 2 |
-| [no-watermark/12.d](../../watercheck/examples/no-watermark/12.d) | None | No watermark | 8.336 | 50 | 27 |
+| [no-watermark/07.d](../../watercheck/examples/no-watermark/07.d) | None | No watermark | 0.015 | 6 | 2 |
+| [no-watermark/08.d](../../watercheck/examples/no-watermark/08.d) | None | No watermark | 0.004 | 6 | 3 |
+| [no-watermark/09.d](../../watercheck/examples/no-watermark/09.d) | None | No watermark | 0.570 | 26 | 20 |
+| [no-watermark/10.d](../../watercheck/examples/no-watermark/10.d) | None | No watermark | 3.070 | 53 | 22 |
+| [no-watermark/11.d](../../watercheck/examples/no-watermark/11.d) | None | No watermark | 0.022 | 8 | 2 |
+| [no-watermark/12.d](../../watercheck/examples/no-watermark/12.d) | None | No watermark | 7.926 | 50 | 27 |
 | [watermark/01.d](../../watercheck/examples/watermark/01.d) | Candidates | Watermark | 0.002 | 3 | 3 |
 | [watermark/02.d](../../watercheck/examples/watermark/02.d) | Candidates | Watermark | 0.002 | 3 | 3 |
 | [watermark/03.d](../../watercheck/examples/watermark/03.d) | Candidates | Watermark | 0.002 | 3 | 3 |
 | [watermark/04.d](../../watercheck/examples/watermark/04.d) | Candidates | Watermark | 0.002 | 2 | 2 |
 | [watermark/05.d](../../watercheck/examples/watermark/05.d) | Candidates | Watermark | 0.003 | 5 | 3 |
-| [watermark/06.d](../../watercheck/examples/watermark/06.d) | Candidates | Watermark | 0.003 | 8 | 4 |
+| [watermark/06.d](../../watercheck/examples/watermark/06.d) | Candidates | Watermark | 0.004 | 8 | 4 |
 | [watermark/07.d](../../watercheck/examples/watermark/07.d) | Candidates | Watermark | 0.002 | 4 | 3 |
-| [watermark/08.d](../../watercheck/examples/watermark/08.d) | Candidates | Watermark | 0.004 | 6 | 2 |
+| [watermark/08.d](../../watercheck/examples/watermark/08.d) | Candidates | Watermark | 0.005 | 6 | 2 |
 | [watermark/09.d](../../watercheck/examples/watermark/09.d) | Candidates | Watermark | 0.009 | 6 | 2 |
-| [watermark/10.d](../../watercheck/examples/watermark/10.d) | Candidates | Watermark | 0.514 | 27 | 20 |
-| [watermark/11.d](../../watercheck/examples/watermark/11.d) | Candidates | Watermark | 0.032 | 6 | 2 |
+| [watermark/10.d](../../watercheck/examples/watermark/10.d) | Candidates | Watermark | 0.522 | 27 | 20 |
+| [watermark/11.d](../../watercheck/examples/watermark/11.d) | Candidates | Watermark | 0.025 | 6 | 2 |
 | [watermark/12.d](../../watercheck/examples/watermark/12.d) | Timeout | Watermark | ≥30.000 | 12000 | 21 |
 
 In `no-watermark/09.d`, the first call to the multiplication block contributes
@@ -50,22 +54,23 @@ bottom for `p1 + p3` because neither variable has been assigned. The later
 calls where both have integer values establish a stored sum of `[2000, 2018]`
 at `L4`. The analyzer reports zero candidates. [Initial pair descriptors](../../src/Project3/Executable/Memory.v#L73)
 
-## Remaining false alarm
+## Effect of preserving pair relations
 
-`no-watermark/11.d` reports seven P1 candidates for `j` and seven P2
-candidates for `i + j`. P1 checks for residue 123 modulo 260401. P2 checks
-for an exact sum of 123 across two distinct variables.
+For `x := x + k`, `x := k + x`, and `x := x - k` with a literal `k`, the
+assignment transfer translates the stored pair sum and difference when the
+operand interval rules out machine wraparound. It intersects the translated
+intervals with the intervals computed from the updated cells. The existing
+transfer is used when wraparound is possible. [Assignment transfer](../../src/Project3/Executable/Transfer.v)
 
-The loop runs 80 times. After incrementing `i`, the concrete sum `i + j` is
-101. After decrementing `j`, the sum is 100. The assignment transfer
-recomputes the sum from the separate operand bounds, so the `i < 80` guard
-cannot use that relation to keep `j` within its concrete range `[20, 100]`.
-The abstract lower bound for `j` falls far enough that `j - 1` can underflow
-in the analysis. After wrapping, `j` spans the full signed word range with
-unrestricted residues. At the loop exit, the analyzer knows `i = 80` and
-still admits both a P1 value for `j` and a P2 value for `i + j`. [Case 11](../../watercheck/examples/no-watermark/11.d) ·
-[Assignment transfer](../../src/Project3/Executable/Transfer.v) ·
-[Wrapping arithmetic](../../src/Project3/Executable/Scalar.v)
+In `no-watermark/11.d`, the stored sum is 101 after `i := i + 1` and 100
+after `j := j - 1`. The loop exit guard fixes `i = 80`, so the filter
+recovers `j = 20`. The previous delay-10 run reported seven residue
+candidates for `j` and seven exact-sum candidates for `i + j`. The new run
+reports zero. [Case 11](../../watercheck/examples/no-watermark/11.d) ·
+[Relation filtering](../../src/Project3/Executable/Filter.v)
+
+In the separate `examples/3.d` regression, the five P1 candidates for `y`
+remain, and all five P2 false candidates for `x + y` are gone. [Example 3](../../watercheck/examples/3.d)
 
 ## Where the gotos land
 

@@ -346,11 +346,12 @@ Proof.
   eapply memory_get_pair_valid;exact Ha.
 Qed.
 
-Lemma post_pair_valid w vars a target e av k old : memory_valid vars a -> pair_valid old ->
-  pair_valid (post_pair w a target e av k old).
+Lemma post_pair_valid vars a target e av offset k old : memory_valid vars a -> pair_valid old ->
+  pair_valid (post_pair a target e av offset k old).
 Proof.
   intros Ha Hold;destruct k as [x y];unfold post_pair.
-  destruct (string_mem _ _);[|exact Hold]. destruct e;try apply numeric_pair_valid.
+  destruct (string_mem _ _);[|exact Hold].
+  destruct e;try (destruct offset; [split; apply imeet_valid|apply numeric_pair_valid]).
   eapply mathematical_pair_valid;exact Ha.
 Qed.
 
@@ -368,7 +369,8 @@ Proof.
     destruct (RMap.find (p,q) (relational a)) as [old|] eqn:Hold;[|discriminate].
     inversion Hd;subst d. destruct (proj2(proj2 Ha) p q old Hold) as [Hp [Hq Hvalid]].
     split;[exact Hp|split;[exact Hq|]].
-    exact (@post_pair_valid w vars a x e (evaluate w (env a) e) (p,q) old Ha Hvalid).
+    exact (@post_pair_valid vars a x e (evaluate w (env a) e)
+      (checked_offset w (env a) x e) (p,q) old Ha Hvalid).
 Qed.
 
 Lemma store_valid w vars a x e : state_valid vars a -> incl (variables_expr e) vars ->

@@ -76,15 +76,14 @@ def main():
         examples = [
             (1, ""),
             (2, ""),
-            (3, "(6, x); (6, y); (7, x); (7, y); (8, x); (8, y); "
-                "(9, x); (9, y); (end, x); (end, y)"),
+            (3, "(6, y); (7, y); (8, y); (9, y); (end, y)"),
             (4, "(24, xp); (26, xp); (27, xp); (end, xp)"),
         ]
         for n, expected in examples:
             p = run([BIN, "-analyze", SWITCH / f"examples/{n}.d"])
             require(p.returncode == 0 and p.stdout == expected + "\n", (n, p))
 
-        for name in ("09.d", "10.d", "12.d"):
+        for name in ("09.d", "10.d", "11.d", "12.d"):
             p = run([BIN, "-analyze", SWITCH / "examples/no-watermark" / name], timeout=30)
             require(p.returncode == 0 and p.stdout == "\n", (name, p))
 
