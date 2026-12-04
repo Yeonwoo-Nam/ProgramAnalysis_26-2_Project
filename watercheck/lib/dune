@@ -1,5 +1,6 @@
 (library
- (name watercheck))
+ (name watercheck)
+ (libraries watercheck_verified_core zarith))
 
 (ocamllex lexer)
 
