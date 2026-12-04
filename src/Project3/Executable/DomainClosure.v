@@ -513,7 +513,7 @@ Proof.
   - intros x c Hc;rewrite SF.empty_o in Hc;discriminate.
   - assert (Hfold:forall ks, (forall x y, In (x,y) ks -> In x vars /\ In y vars) ->
       forall x y d, RMap.find (x,y)
-        (fold_right (fun k r => RMap.add k pair_top r) (RMap.empty pair_info) ks)=Some d ->
+        (fold_right (fun k r => RMap.add k pair_bottom r) (RMap.empty pair_info) ks)=Some d ->
         In x vars /\ In y vars /\ pair_valid d).
     { induction ks as [|[p q] ks IH];intros Hks x y d Hd;cbn [fold_right] in Hd.
       - rewrite RF.empty_o in Hd;discriminate.

@@ -14,6 +14,7 @@ Module RF := WFacts_fun PairKey RMap.
 
 Record pair_info := PairInfo { sum_info : Scalar; diff_info : Scalar }.
 
+Definition pair_bottom := PairInfo sbottom sbottom.
 Definition pair_top := PairInfo stop stop.
 
 Definition pair_mem d u v := smem (sum_info d) (u+v) /\ smem (diff_info d) (u-v).
@@ -70,7 +71,8 @@ Definition leb (a b : state) := match a,b with
 | None,_ => true | _,None => false | Some a,Some b => memory_leb a b end.
 
 Definition initial vars : state := Some (AM (SMap.empty cell)
-  (fold_right (fun k r => RMap.add k pair_top r) (RMap.empty pair_info)
+  (* No pair of integer cells exists in the empty concrete memory. *)
+  (fold_right (fun k r => RMap.add k pair_bottom r) (RMap.empty pair_info)
     (flat_map (fun x => map (fun y => (x,y)) vars) vars))).
 
 Definition refine_cell a x c := AM (SMap.add x c (env a)) (relational a).

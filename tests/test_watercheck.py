@@ -39,6 +39,7 @@ def main():
             ("x:=260524", "(end, x)"),
             ("x:=-260278", "(end, x)"),
             ("x:=60; y:=63", "(end, x); (end, y)"),
+            ("if readInt < 125 then (x:=60; y:=63) else x:=60", "(end, x); (end, y)"),
             ("x:=123; y:=0", "(3, x); (end, x); (end, y)"),
             ("repeat x:=123 while 0", "(3, x); (end, x)"),
             ("x:=122", ""),
@@ -82,6 +83,9 @@ def main():
         for n, expected in examples:
             p = run([BIN, "-analyze", SWITCH / f"examples/{n}.d"])
             require(p.returncode == 0 and p.stdout == expected + "\n", (n, p))
+
+        p = run([BIN, "-analyze", SWITCH / "examples/no-watermark/09.d"])
+        require(p.returncode == 0 and p.stdout == "\n", p)
 
         def differential(text, inputs=(), expected=None):
             source.write_text(text + "\n")
