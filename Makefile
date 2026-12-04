@@ -41,7 +41,7 @@ audit-project12: project12
 
 audit-project3: project3
 	coqtop -quiet -batch -R src DAnalyzer -l src/Project3/Examples/Assumptions.v
-	coqchk -silent -R src DAnalyzer DAnalyzer.Project3.Executable.Soundness DAnalyzer.Project3.Skeleton.Interpreter DAnalyzer.Project3.Examples.VerifiedExamples
+	coqchk -silent -R src DAnalyzer DAnalyzer.Project3.Executable.Soundness DAnalyzer.Project3.Executable.MachineInt DAnalyzer.Project3.Skeleton.Interpreter DAnalyzer.Project3.Examples.VerifiedExamples
 
 # Match FlowDown: discover sources on every invocation, but keep the project
 # timestamp stable unless its contents change (including moves/removals).

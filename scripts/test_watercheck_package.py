@@ -34,7 +34,7 @@ def main():
         subprocess.run(["opam", "exec", f"--switch={ROOT / 'watercheck'}", "--", "dune", "runtest",
                         "--root", str(project)], check=True, cwd=temp, timeout=60)
         subprocess.run(["opam", "exec", f"--switch={ROOT / 'watercheck'}", "--", "dune", "build",
-                        "--root", str(project), "bin/main.exe"], check=True, cwd=temp, timeout=60)
+                        "--profile", "release", "--root", str(project)], check=True, cwd=temp, timeout=60)
         exe = project / "_build/default/bin/main.exe"
         for name, expected in [("1.d", "\n"), ("4.d", "(24, xp); (26, xp); (27, xp); (end, xp)\n")]:
             p = subprocess.run([str(exe), "-analyze", str(project / "examples" / name)],

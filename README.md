@@ -52,14 +52,15 @@ make clean
 `watercheck -analyze` now runs the analyzer extracted from Rocq. The core models
 the supplied skeleton's initially empty, tagged memory, primitive comparisons,
 computed goto, and signed machine integer wrapping. On this 64-bit platform,
-source integers have 63 bits; abstract arithmetic uses Zarith.
+source integers have 63 bits. Abstract arithmetic uses checked machine
+operations with exact binary arithmetic as a fallback.
 
 Each `readInt` independently returns an integer in `[124, 260523]` inclusive.
 Its abstract value keeps that interval, congruence `Cong 1 0`, and all residues
 modulo both 109 and 2389. The concrete interpreter rejects values outside the
 input range.
 
-Watercheck requires OCaml **5.3.0**, Dune **3.17 or newer**, Menhir, and Zarith.
+Watercheck requires 64-bit OCaml **5.3.0**, Dune **3.17 or newer**, and Menhir.
 Create its local switch once, independently of the Rocq toolchain:
 
 ```sh
@@ -113,8 +114,8 @@ applies. Interval/congruence constraints remain available.
 
 Interval and residue narrowing run to stabilization by default. `-no-narrow`
 disables them; `-narrow` explicitly enables them. Neither flag takes a round count.
-`-stats` prints updates, widening count, the count of internal P1 and P2
-candidates, and elapsed time to stderr.
+`-stats` prints updates, widening count, and the count of internal P1 and P2
+candidates to stderr.
 
 ```sh
 watercheck/_build/default/bin/main.exe -analyze \
@@ -169,10 +170,12 @@ or audit the core. Generated files are ignored during development and must be
 regenerated with `make watercheck` before the first Dune build in a clean checkout.
 
 The public soundness and totality theorems in [Soundness.v](src/Project3/Executable/Soundness.v) are closed
-under the global context and checked by `make audit-project3`. The source-level claim
-also trusts the skeleton parser/labeler, the structural OCaml bridge, Rocq
-extraction and its standard mappings, OCaml, and Zarith. The handwritten wrapper
-does not implement analysis decisions. The extracted concrete interpreter is a
+under the global context and checked by `make audit-project3`.
+[MachineInt.v](src/Project3/Executable/MachineInt.v) proves the successful
+`Sint63` operations return the corresponding exact integer results. The
+executable also trusts the skeleton parser and labeler, the structural OCaml
+bridge, the arithmetic mappings and their local OCaml runtime, Rocq extraction,
+and OCaml. The extracted concrete interpreter is a
 bounded test oracle, separate from the production solver.
 
 ### Benchmarks
@@ -212,6 +215,7 @@ watercheck/_build/default/tests/checks.exe --benchmark path/to/program.d false
 
 The boolean enables narrowing (`true`) or disables it (`false`). Append
 `WIDEN_DELAY RESIDUE_LIMIT RESIDUE_DELAY` to override the policy for that run.
+The phase timings measure CPU time. The Python runner records wall-clock time.
 This direct invocation produces one measurement; the Python runner adds
 repetitions, peak RSS, and report metadata.
 

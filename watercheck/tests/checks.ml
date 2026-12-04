@@ -1,6 +1,7 @@
 open Watercheck
 module B = Verified_bridge
 module C = B.Core
+module Z = B.Z
 
 let z = Z.of_int
 let width = z Sys.int_size
@@ -56,6 +57,22 @@ let trace_test source inputs =
       execution.C.execution_trace) [false; true]
 
 let unit_tests () =
+  let arithmetic =
+    [ ("add above int max", Z.add, "4611686018427387903", "1", "4611686018427387904");
+      ("add below int min", Z.add, "-4611686018427387904", "-1", "-4611686018427387905");
+      ("subtract below int min", Z.sub, "-4611686018427387904", "1", "-4611686018427387905");
+      ("wide subtraction returns to int", Z.sub, "4611686018427387904", "1", "4611686018427387903");
+      ("two machine minima multiply exactly", Z.mul, "-4611686018427387904", "-4611686018427387904",
+       "21267647932558653966460912964485513216");
+      ("division of int min by -1", Z.div, "-4611686018427387904", "-1", "4611686018427387904");
+      ("floor division with negative divisor", Z.div, "5", "-3", "-2");
+      ("remainder with negative divisor", Z.modulo, "5", "-3", "-1");
+      ("remainder with negative dividend", Z.modulo, "-5", "3", "1");
+      ("gcd of int min and zero", Z.gcd, "-4611686018427387904", "0", "4611686018427387904") ]
+  in
+  List.iter (fun (name, op, lhs, rhs, expected) ->
+    let result = op (Z.of_string lhs) (Z.of_string rhs) in
+    ensure name (Z.to_string result = expected)) arithmetic;
   let p = parse "x := 123" in
   let i = checked p in
   ensure "valid certificate" (validates p i);
@@ -319,8 +336,8 @@ let benchmark ?(widen_delay=3) ?(residue_limit=32) ?(residue_delay=2) path narro
   if widen_delay < 0 then invalid_arg "widening delay must be nonnegative";
   let allocated_before = Gc.allocated_bytes () in
   let before = Gc.quick_stat () in
-  let timed f = let start = Unix.gettimeofday () in let value = f () in
-    value, (Unix.gettimeofday () -. start) *. 1000. in
+  let timed f = let start = Sys.time () in let value = f () in
+    value, (Sys.time () -. start) *. 1000. in
   let p, parsing = timed (fun () -> parse_file path) in
   let (cp,code,vars,policy), preparation = timed (fun () ->
     let cp=B.program p in cp,C.compile cp C.End,C.variables cp,

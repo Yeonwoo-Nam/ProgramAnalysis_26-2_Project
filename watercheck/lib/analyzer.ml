@@ -98,6 +98,7 @@ let rec intp_exp (m : Mem.t) : Exp.t -> Value.t = function
       | Int n -> ( match op with Uplus -> Int n | Uminus -> Int (-n)))
   | Read_int ->
       let module C = Verified_bridge.Core in
+      let module Z = Verified_bridge.Z in
       let n = read_int () in
       if C.inputb (Z.of_int n) then Int n
       else

@@ -49,7 +49,6 @@ let main () =
      Analyzer.(trans_intp pgm |> Mem.string_of_t |> print_endline));
   (if !opt_analyze then
      Analyzer.(
-       let started = Unix.gettimeofday () in
        let result = Verified_bridge.analyze ~widen_delay:!opt_widen_delay
            ~residue_limit:!opt_residue_limit ~residue_delay:!opt_residue_delay
            ~narrow:!opt_narrow pgm in
@@ -57,8 +56,7 @@ let main () =
        |> List.map (fun (l, w) -> "(" ^ string_of_lbl l ^ ", " ^ w ^ ")")
        |> String.concat "; " |> print_endline;
        if !opt_stats then
-         Printf.eprintf "%s elapsed=%.6fs\n%!" (Verified_bridge.statistics result)
-           (Unix.gettimeofday () -. started)));
+         Printf.eprintf "%s\n%!" (Verified_bridge.statistics result)));
   if not (!opt_pp || !opt_tab || !opt_tintp || !opt_analyze) then
     print_endline "Please provide an option! (-pp, -tab, -intp, -analyze)"
 

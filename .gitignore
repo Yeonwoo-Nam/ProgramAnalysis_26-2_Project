@@ -31,6 +31,8 @@ _build/
 __pycache__/
 
 # Recreated by make watercheck-extract
+/watercheck/verified_core/binary_int.ml
+/watercheck/verified_core/binary_int.mli
 /watercheck/verified_core/verified_core.ml
 /watercheck/verified_core/verified_core.mli
 /watercheck/verified_core/provenance.json

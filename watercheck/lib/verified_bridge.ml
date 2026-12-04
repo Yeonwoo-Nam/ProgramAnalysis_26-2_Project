@@ -1,6 +1,6 @@
-(* Structural interface only. All analysis decisions are made by the extracted
-   Gallina implementation; mathematical integers are represented by Zarith. *)
+(* All analysis decisions are made by the extracted Gallina implementation. *)
 module Core = Watercheck_verified_core.Verified_core
+module Z = Watercheck_verified_core.Int_runtime
 
 let operator = function
   | Syntax.Exp.Eq -> Core.Eq0

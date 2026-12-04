@@ -1,4 +1,3 @@
 (library
  (name watercheck_verified_core)
- (libraries zarith)
  (flags (:standard -w -a)))

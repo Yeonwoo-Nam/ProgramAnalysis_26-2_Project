@@ -1,6 +1,6 @@
 # Project 3 implementation and evaluation
 
-Validated on 2026-12-03 with Rocq 9.0.1 / Standard Library 9.0.0,
+The benchmark results below were recorded on 2026-12-03 with Rocq 9.0.1 / Standard Library 9.0.0,
 OCaml 5.3.0, Dune 3.24.1, Menhir 20260209, and Zarith 1.14.
 The four programs in `watercheck/examples/` are the available supplied suite.
 No additional TA suite was available for this evaluation.
@@ -66,7 +66,8 @@ integer/location tags, primitive comparisons that evaluate each operand once,
 left-to-right independent reads, repeat bodies before their first condition,
 normal and ghost label dispatch, and termination on an invalid integer target.
 Source arithmetic wraps at the OCaml signed payload width (`Sys.int_size`, 63
-here). Abstract calculations and P2 sums use mathematical integers via Zarith.
+here). Abstract calculations and P2 sums use mathematical integers. The current
+build uses checked machine arithmetic and an extracted exact fallback.
 The formal entry point validates widths 31 or 63, labels, and literals.
 Each read independently accepts integers in `[124, 260523]` inclusive. The
 abstract value keeps that interval and uses top for congruence and both residue
@@ -426,7 +427,7 @@ in commit `cd2bf60` (`project3 skeleton`).
 | **Reference execution behavior:** concrete expression interpreter, CFG, and `trans_intp` in [`analyzer.ml`](../../watercheck/lib/analyzer.ml). | **Partly.** The concrete input rule enforces the revised bounds. | The concrete interpreter is the differential-test reference. Check that the input range agrees with the formal semantics. |
 | **AST and configuration conversion:** [`verified_bridge.ml`](../../watercheck/lib/verified_bridge.ml). | **No — newly written by us.** | Every constructor/operator conversion preserves meaning, labels and integers convert exactly, source width comes from `Sys.int_size`, and the widening delay remains nonnegative for the extracted `N` representation. |
 | **Analysis invocation and output:** [`analyzer.ml`](../../watercheck/lib/analyzer.ml), [`main.ml`](../../watercheck/bin/main.ml), and [`verified_bridge.ml`](../../watercheck/lib/verified_bridge.ml). | **Partly.** The printed tuples use the skeleton format. | The CLI invokes the extracted entry point on the parsed program. Check the conversion of labels and candidate locations, the empty line for a checked empty result, and the error exit for `Unknown`. |
-| **Extraction configuration and build wiring:** [`ExtractWatercheck.v`](../../extraction/ExtractWatercheck.v), the Watercheck targets in the root [`Makefile`](../../Makefile), and the Dune dependency wiring. | **No — extraction is new, the Makefile is our extended Rocq infrastructure, and the relevant skeleton Dune declarations were modified.** | Standard representation mappings are appropriate and the executable links the freshly extracted core. Abstract arithmetic uses Zarith; source wrapping is modeled in Gallina. Source hashes help detect stale artifacts but do not prove extraction or compiler correctness. |
+| **Extraction and arithmetic runtime:** [`ExtractWatercheck.v`](../../extraction/ExtractWatercheck.v), [`MachineInt.v`](../../src/Project3/Executable/MachineInt.v), and [`int_runtime.ml`](../../watercheck/verified_core/int_runtime.ml). | Added for the verified core. | Check that the OCaml mappings preserve mathematical integer operations, including signed division and the transitions between machine integers and the extracted exact representation. |
 
 If the supplied skeleton is accepted as a trusted starting point, the parsing,
 labeling, and shared parts of the reference interpreter identify **pre-existing
@@ -454,10 +455,10 @@ or a correspondence proof.
 
 The execution claim also trusts:
 
-- Rocq's kernel and extraction machinery, including the selected standard
-  boolean/list/native-string/Zarith extraction mappings.
-- OCaml's compiler and runtime, Zarith, and its native arithmetic dependencies
-  (including GMP).
+- Rocq's kernel and extraction machinery, including the standard boolean, list,
+  string, and `Sint63` mappings.
+- The local integer runtime and its OCaml `Uint63` operations, and OCaml's
+  compiler and runtime.
 - The build chain, operating system, and hardware used to check and execute the
   artifacts.
 
