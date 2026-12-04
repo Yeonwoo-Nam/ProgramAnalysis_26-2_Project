@@ -90,6 +90,21 @@ instrumented run, validation and solver setup still took about 8.7 s. By
 history updates had taken 3.8 s. The 30-second cutoff was still reached
 during the solver. [Watermark case 12](../../watercheck/examples/watermark/12.d)
 
+## Indexed analysis with narrowing disabled
+
+The diagnostic run used revision `8b721b5` with working-tree changes for indexed
+instruction lookup, indexed label validation and solver-point membership, and
+scalar-only arithmetic for pair descriptors. The release executable ran
+`watermark/12.d` with `-analyze -no-narrow` and hit the 600-second timeout
+(exit status 124). It produced no candidate output. The run took 600.57 s of
+wall time and 600.50 s of CPU time, with a peak RSS of 17.39 GiB.
+
+A separate measurement of label validation, CFG compilation, and solver-point
+setup brought the combined time for those phases from 8.54 s to 1.75 s.
+[Indexed CFG and validation](../../src/Project3/Skeleton/ControlFlow.v) ·
+[Solver point index](../../src/Project3/Executable/Solver.v) ·
+[Pair arithmetic](../../src/Project3/Executable/Transfer.v)
+
 ## Where the gotos land
 
 The parser numbers command nodes in the AST, including sequences. `goto 4`

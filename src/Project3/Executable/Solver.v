@@ -79,26 +79,34 @@ Definition backward_target source target := match source,target with
 Definition possible_cycles (c : code) := existsb (fun binding =>
   match snd binding with IJump _ => true | instruction =>
     existsb (backward_target (fst binding)) (instruction_targets instruction) end) c.
-Definition solver_points c := nodup point_eq_dec
+Definition index_points ps :=
+  fold_right (fun p index => PMap.add (point_key p) tt index) (PMap.empty unit) ps.
+
+Definition solver_points c := index_points
   (points c ++ flat_map (fun binding => instruction_targets (snd binding)) c).
+
+Definition ranked_points (index : PMap.t unit) :=
+  map (fun binding => key_point (fst binding)) (PMap.elements index).
 
 Definition local_rank ts vars delay n a : rank :=
   let r:=memory_rank ts vars a in
   (N.sub delay n,(fst(snd r),(fst(snd(snd r)),snd(snd(snd r))))).
 Definition work_rank ts vars ps delay s := rank_sum
-  (fun p => local_rank ts vars delay (count_at (counts s) p) (lookup_state (current s) p)) ps.
+  (fun p => local_rank ts vars delay (count_at (counts s) p) (lookup_state (current s) p))
+  (ranked_points ps).
 Definition queue_length q := (List.length (front q)+List.length (back q))%nat.
 Definition work_order ts vars ps delay a b :=
   slexprod rank nat rank_lt lt
     (work_rank ts vars ps delay a,queue_length(waiting a))
     (work_rank ts vars ps delay b,queue_length(waiting b)).
 
-Definition contribute ts (vars : list string) ps (delay : N) cfg source (s : work) (contribution : point*state) :=
+Definition contribute ts (vars : list string) (ps : PMap.t unit) (delay : N) cfg source (s : work)
+    (contribution : point*state) :=
   let '(p,a):=contribution in
   match a with
   | None => s
   | Some _ =>
-  if in_dec point_eq_dec p ps then
+  if PMap.mem (point_key p) ps then
   let old:=lookup_state (current s) p in
   if Memory.leb a old then s else
   let n:=count_at (counts s) p in
@@ -122,8 +130,27 @@ Definition process w c ts vars ps delay cfg p s :=
 
 (* Termination lemmas are needed by the executable well-founded recursion. *)
 
-Lemma point_key_injective p q : point_key p=point_key q -> p=q.
-Proof. intro H. apply (f_equal key_point) in H. now rewrite !point_key_roundtrip in H. Qed.
+Lemma index_points_mem ps p :
+  PMap.mem (point_key p) (index_points ps)=true <-> In p ps.
+Proof.
+  induction ps as [|q ps IH];cbn [index_points fold_right In].
+  - rewrite PF.empty_a;split;[discriminate|contradiction].
+  - destruct (point_eq_dec p q) as [->|Hne].
+    + rewrite PF.add_eq_b by (split;reflexivity);tauto.
+    + rewrite PF.add_neq_b.
+      * rewrite IH;intuition congruence.
+      * intros [Htag Hlabel];apply Hne,point_key_injective.
+        destruct p,q;cbn in *;congruence.
+Qed.
+
+Lemma ranked_points_contains ps p :
+  PMap.mem (point_key p) ps=true -> In p (ranked_points ps).
+Proof.
+  intro H. apply PMap.mem_2 in H. destruct H as [u Hu].
+  apply in_map_iff. exists (point_key p,u);split.
+  - apply point_key_roundtrip.
+  - apply p_elements_find,PMap.find_1,Hu.
+Qed.
 
 Lemma lookup_put_same i p a : lookup_state (put i p a) p=a.
 Proof.
@@ -173,7 +200,7 @@ Lemma contribute_valid ts vars ps delay cfg source s contribution : work_valid v
   state_valid vars (snd contribution) -> work_valid vars (contribute ts vars ps delay cfg source s contribution).
 Proof.
   destruct contribution as [p [a|]];intros Hs Ha;unfold contribute;[|exact Hs].
-  destruct (in_dec point_eq_dec p ps);[|exact Hs]. destruct (Memory.leb (Some a) _) eqn:Hle;[exact Hs|].
+  destruct (PMap.mem (point_key p) ps);[|exact Hs]. destruct (Memory.leb (Some a) _) eqn:Hle;[exact Hs|].
   unfold work_valid;cbn [current];apply put_state_valid;[exact Hs|].
   destruct (N.leb delay _);[apply state_widen_valid|apply state_join_valid];[apply Hs|exact Ha|apply Hs|exact Ha].
 Qed.
@@ -216,9 +243,10 @@ Lemma contribute_progress ts vars ps delay cfg source s contribution : work_vali
   next=s \/ rank_lt (work_rank ts vars ps delay next) (work_rank ts vars ps delay s).
 Proof.
   destruct contribution as [p [a|]];intros Hs Ha;unfold contribute;[|left;reflexivity].
-  destruct (in_dec point_eq_dec p ps) as [Hp|Hp];[|left;reflexivity].
+  destruct (PMap.mem (point_key p) ps) eqn:Hp;[|left;reflexivity].
   destruct (Memory.leb (Some a) (lookup_state (current s) p)) eqn:Hskip;[left;reflexivity|].
-  right;unfold work_rank;eapply (rank_sum_lt point_eq_dec ps _ _ (p:=p));[exact Hp| |].
+  right;unfold work_rank;eapply (rank_sum_lt point_eq_dec (ranked_points ps) _ _ (p:=p));
+    [apply ranked_points_contains;exact Hp| |].
   - cbn [current counts];rewrite lookup_put_same,count_add_same;apply local_rank_progress;[apply Hs|exact Ha|exact Hskip].
   - intros q Hne;cbn [current counts];rewrite lookup_put_other,count_add_other by assumption;reflexivity.
 Qed.
@@ -297,7 +325,7 @@ Definition process_valid_work w c ts vars ps delay cfg (Hcode : code_scoped c va
       Hcode (proj2_sig s)).
 
 Section Iteration.
-Variable (w : Z) (c : code) (ts : list Z) (vars : list string) (ps : list point) (delay : N).
+Variable (w : Z) (c : code) (ts : list Z) (vars : list string) (ps : PMap.t unit) (delay : N).
 Variable (cfg : residue_policy).
 Variable Hcode : code_scoped c vars.
 

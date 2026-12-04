@@ -6,11 +6,11 @@ Open Scope Z_scope.
 (* Definitions. *)
 
 Definition numeric_pair (a : cells) x y :=
-  let nx:=numbers (get a x) in let ny:=numbers (get a y) in
-  PairInfo (vs(Scalar.add nx ny)) (vs(Scalar.add nx (Scalar.neg ny))).
+  let nx:=vs (numbers (get a x)) in let ny:=vs (numbers (get a y)) in
+  PairInfo (sadd nx ny) (sadd nx (sneg ny)).
 
 Definition mathematical_pair a x y := if string_dec x y then
-  PairInfo (vs(Scalar.mul (constant 2) (numbers(get(env a)x)))) (sconst 0)
+  PairInfo (smul (sconst 2) (vs (numbers (get (env a) x)))) (sconst 0)
   else get_pair (relational a) x y.
 
 Definition renamed target source x := if string_dec x target then source else x.
@@ -94,10 +94,11 @@ Lemma numeric_pair_sound a m x y u v : cells_mem a m ->
   m x=Some (Int u) -> m y=Some (Int v) -> pair_mem (numeric_pair a x y) u v.
 Proof.
   intros H Hx Hy. pose proof (H x) as Hu; pose proof (H y) as Hv.
-  rewrite Hx in Hu. rewrite Hy in Hv. split.
-  - exact (proj2 (Scalar.add_sound Hu Hv)).
+  rewrite Hx in Hu. rewrite Hy in Hv.
+  destruct Hu as [_ Hu], Hv as [_ Hv]. split.
+  - exact (sadd_sound Hu Hv).
   - replace (u-v) with (u + -v) by ring.
-    exact (proj2 (Scalar.add_sound Hu (Scalar.neg_sound Hv))).
+    exact (sadd_sound Hu (sneg_sound Hv)).
 Qed.
 
 Lemma mathematical_pair_sound a m x y u v : represents a m ->
@@ -107,7 +108,7 @@ Proof.
   - assert (u=v) by congruence. subst v. split.
     + replace (u+u) with (2*u) by ring.
       pose proof (proj1 H y) as Hn. rewrite Hx in Hn.
-      exact (proj2 (Scalar.mul_sound (vconst_sound 2) Hn)).
+      exact (smul_sound (sconst_sound 2) (proj2 Hn)).
     + replace (u-u) with 0 by ring. apply sconst_sound.
   - apply (proj2 H);assumption.
 Qed.

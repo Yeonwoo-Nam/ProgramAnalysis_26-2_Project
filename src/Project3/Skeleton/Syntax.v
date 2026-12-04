@@ -48,9 +48,6 @@ Fixpoint labels c := label c :: match c with
 | Sequence _ a b | Conditional _ _ a b => labels a ++ labels b
 | Repeat _ a g _ => g :: labels a | _ => [] end.
 
-Fixpoint unique_Z xs := match xs with
-| [] => true | x::xs => negb (existsb (Z.eqb x) xs) && unique_Z xs end.
-
 Definition half (w : Z) := 2 ^ (w-1).
 
 Definition word (w z : Z) := -half w <= z < half w.
@@ -71,9 +68,6 @@ Fixpoint valid_literals w c := match c with
 | Sequence _ a b => valid_literals w a && valid_literals w b
 | Conditional _ e a b => valid_expr w e && valid_literals w a && valid_literals w b
 | Repeat _ a _ e => valid_literals w a && valid_expr w e end.
-
-Definition validate w c := supported_width w && unique_Z (labels c) &&
-  forallb (fun l => Z.ltb 0 l && wordb w l) (labels c) && valid_literals w c.
 
 (* Lemmas and theorems. *)
 

@@ -6,18 +6,6 @@ Open Scope Z_scope.
 
 (* Definitions. *)
 
-Module PointKey := PairOrderedType Z_as_OT Z_as_OT.
-
-Module PMap := FMapAVL.Make(PointKey).
-
-Module PF := WFacts_fun PointKey PMap.
-
-Definition point_key p : Z*Z := match p with
-| Normal l => (0,l) | Ghost l => (1,l) | End => (2,0) end.
-
-Definition key_point (k : Z*Z) := let '(tag,l):=k in
-  if Z.eqb tag 0 then Normal l else if Z.eqb tag 1 then Ghost l else End.
-
 Definition invariant := PMap.t abstract_memory.
 
 Definition lookup_state (i : invariant) p : state := PMap.find (point_key p) i.
@@ -36,9 +24,6 @@ Definition p_forall {A} (f : (Z*Z) -> A -> bool) (m : PMap.t A) :=
 Definition included a b := p_forall (fun k v => Memory.leb (Some v) (PMap.find k b)) a.
 
 (* Lemmas and theorems. *)
-
-Lemma point_key_roundtrip p : key_point (point_key p)=p.
-Proof. destruct p;reflexivity. Qed.
 
 Theorem check_invariant_sound w c entry vars i : 1<=w ->
   check_invariant w c entry vars i=true ->

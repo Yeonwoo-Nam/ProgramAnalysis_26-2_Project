@@ -534,15 +534,18 @@ Qed.
 
 Lemma fetch_binding_in p c i : fetch p c=Some i -> In (p,i) c.
 Proof.
-  induction c as [|[q j] c IH];cbn [fetch];[discriminate|].
+  rewrite fetch_spec. generalize (code_entries c).
+  induction l as [|[q j] cs IH];cbn [fetch_entries];[discriminate|].
   destruct (point_eq_dec p q);intro H;[inversion H;subst;left;reflexivity|right;apply IH,H].
 Qed.
 
 Lemma compile_instruction_scope program : forall exit p i, In (p,i) (compile program exit) ->
   incl (instruction_variables i) (variables_cmd program).
 Proof.
+  change (forall exit p i, In (p,i) (compile_entries program exit) ->
+    incl (instruction_variables i) (variables_cmd program)).
   induction program as [l x e|l x e|l a IHa b IHb|l e a IHa b IHb|l body IH g e|l e];
-    intros exit p i Hin z Hz;cbn [compile] in Hin.
+    intros exit p i Hin z Hz;cbn [compile_entries] in Hin.
   - destruct Hin as [Heq|H];[inversion Heq;subst;exact Hz|contradiction].
   - destruct Hin as [Heq|H];[inversion Heq;subst;exact Hz|contradiction].
   - destruct Hin as [Heq|Hin];[inversion Heq;subst;contradiction|].

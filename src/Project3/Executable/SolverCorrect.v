@@ -127,7 +127,7 @@ Lemma invariant_le_trans a b c : invariant_le a b -> invariant_le b c -> invaria
 Proof. intros H G p;eapply state_leb_trans;[apply H|apply G]. Qed.
 
 Lemma contribute_correct ts vars ps delay cfg source s p a : work_valid vars s -> state_valid vars a ->
-  queue_ok(waiting s) -> In p ps ->
+  queue_ok(waiting s) -> PMap.mem (point_key p) ps=true ->
   let next:=contribute ts vars ps delay cfg source s (p,a) in
   queue_ok(waiting next) /\ invariant_le (current s) (current next) /\
   incl (queue_members(waiting s)) (queue_members(waiting next)) /\
@@ -137,7 +137,7 @@ Proof.
   intros Hs Ha Hqueue Hp;unfold contribute.
   destruct a as [a|].
   2: split;[exact Hqueue|split;[apply invariant_le_refl|split;[intros x Hx;exact Hx|split;reflexivity]]].
-  destruct (in_dec point_eq_dec p ps);[|contradiction].
+  rewrite Hp.
   destruct (Memory.leb (Some a) (lookup_state (current s) p)) eqn:Hskip.
   - split;[exact Hqueue|split;[apply invariant_le_refl|split;[intros x Hx;exact Hx|split;[intros;reflexivity|exact Hskip]]]].
   - set (next:=if N.leb delay (count_at (counts s) p) then
@@ -157,7 +157,7 @@ Proof.
 Qed.
 
 Lemma fold_contribute_correct ts vars ps delay cfg source xs s : work_valid vars s -> queue_ok(waiting s) ->
-  (forall p a, In (p,a) xs -> state_valid vars a /\ In p ps) ->
+  (forall p a, In (p,a) xs -> state_valid vars a /\ PMap.mem (point_key p) ps=true) ->
   let next:=fold_left (contribute ts vars ps delay cfg source) xs s in
   queue_ok(waiting next) /\ invariant_le (current s) (current next) /\
   incl (queue_members(waiting s)) (queue_members(waiting next)) /\
@@ -171,7 +171,7 @@ Proof.
     destruct Hhead as [Hq1 [Hle1 [Hincl1 [Hframe1 Hcover1]]]].
     assert (Hs1:work_valid vars (contribute ts vars ps delay cfg source s (p,a)))
       by (apply contribute_valid;[exact Hs|exact Ha]).
-    assert (Htail:forall q b, In (q,b) xs -> state_valid vars b /\ In q ps)
+    assert (Htail:forall q b, In (q,b) xs -> state_valid vars b /\ PMap.mem (point_key q) ps=true)
       by (intros q b Hb;apply Hxs;right;exact Hb).
     destruct (IH (contribute ts vars ps delay cfg source s (p,a)) Hs1 Hq1 Htail)
       as [Hq2 [Hle2 [Hincl2 [Hframe2 Hcover2]]]].
@@ -187,17 +187,18 @@ Proof.
            ++ apply Hcover2,Hin.
 Qed.
 
-Lemma points_in_solver c p : In p (points c) -> In p (solver_points c).
-Proof. intro H;unfold solver_points;apply nodup_In,in_app_iff;left;exact H. Qed.
+Lemma points_in_solver c p : In p (points c) -> PMap.mem (point_key p) (solver_points c)=true.
+Proof. intro H;unfold solver_points;apply index_points_mem,in_app_iff;left;exact H. Qed.
 
 Lemma instruction_target_in_solver c p i q : fetch p c=Some i -> In q (instruction_targets i) ->
-  In q (solver_points c).
+  PMap.mem (point_key q) (solver_points c)=true.
 Proof.
-  intros Hfetch Hq;unfold solver_points;apply nodup_In,in_app_iff;right;apply in_flat_map.
+  intros Hfetch Hq;unfold solver_points;apply index_points_mem,in_app_iff;right;apply in_flat_map.
   exists (p,i);split;[eapply fetch_binding_in;exact Hfetch|exact Hq].
 Qed.
 
-Lemma successors_target_in_solver w c p a q b : In (q,b) (successors w c p a) -> In q (solver_points c).
+Lemma successors_target_in_solver w c p a q b :
+  In (q,b) (successors w c p a) -> PMap.mem (point_key q) (solver_points c)=true.
 Proof.
   unfold successors;destruct (fetch p c) as [i|] eqn:Hi;[|contradiction].
   destruct i as [x e next|x e next|next|e yes no|e];intro Hin.
@@ -249,7 +250,7 @@ Proof.
   assert (Hbase:work_valid vars base) by exact Hvalid.
   assert (Hqbase:queue_ok(waiting base)) by (eapply dequeue_ok;[exact Hqueue|exact Hpop]).
   assert (Hinputs:forall r b, In (r,b) (successors w c p (lookup_state (current base) p)) ->
-    state_valid vars b /\ In r (solver_points c)).
+    state_valid vars b /\ PMap.mem (point_key r) (solver_points c)=true).
   { intros r b Hin;split;[eapply successors_valid;[exact Hcode|apply Hbase|exact Hin]|
       eapply successors_target_in_solver;exact Hin]. }
   destruct (@fold_contribute_correct ts vars (solver_points c) delay cfg p

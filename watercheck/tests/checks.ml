@@ -126,7 +126,7 @@ let unit_tests () =
        ensure "both adaptive policies are inductive" (validates p i && validates p j);
        let body = fst(List.find (fun (_,instruction) -> match instruction with
          | C.ISet("x",C.Binary(C.Add,_,_),_) -> true | _ -> false)
-         (C.compile (B.program p) C.End)) in
+         (C.compile (B.program p) C.End).C.code_entries) in
        let x = numbers(C.lookup_state i body) "x" and y = numbers(C.lookup_state i body) "y" in
        ensure "loop growth reaches residue top" (x.C.vr.C.rleft=C.RS.RAll && x.C.vr.C.rright=C.RS.RAll);
        ensure "stable residue singleton survives" (size y.C.vr.C.rleft=Some 1 && size y.C.vr.C.rright=Some 1);
@@ -359,7 +359,7 @@ let benchmark ?(widen_delay=B.default_widen_delay) ?(residue_limit=32) ?(residue
     allocated_words
     (after.Gc.minor_collections-before.Gc.minor_collections)
     (after.Gc.major_collections-before.Gc.major_collections)
-    (List.length code+1) (List.length vars) (List.length(C.PMap.elements i)) descriptors
+    (List.length code.C.code_entries+1) (List.length vars) (List.length(C.PMap.elements i)) descriptors
     (Z.to_string s.C.updates) (Z.to_string s.C.widenings) (List.length marks)
     (if marks=[] then "ABSENT" else "MAYBE")
 
