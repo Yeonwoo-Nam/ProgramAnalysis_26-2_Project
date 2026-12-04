@@ -135,12 +135,15 @@ Lemma contribute_correct ts vars ps delay cfg source s p a : work_valid vars s -
   Memory.leb a (lookup_state (current next) p)=true.
 Proof.
   intros Hs Ha Hqueue Hp;unfold contribute.
+  destruct a as [a|].
+  2: split;[exact Hqueue|split;[apply invariant_le_refl|split;[intros x Hx;exact Hx|split;reflexivity]]].
   destruct (in_dec point_eq_dec p ps);[|contradiction].
-  destruct (Memory.leb a (lookup_state (current s) p)) eqn:Hskip.
+  destruct (Memory.leb (Some a) (lookup_state (current s) p)) eqn:Hskip.
   - split;[exact Hqueue|split;[apply invariant_le_refl|split;[intros x Hx;exact Hx|split;[intros;reflexivity|exact Hskip]]]].
   - set (next:=if N.leb delay (count_at (counts s) p) then
-      Memory.widen_with (residue_limit_at cfg s source p) ts (lookup_state (current s) p) a else Memory.join (lookup_state (current s) p) a).
-    assert (Hupper:Memory.leb (lookup_state (current s) p) next=true /\ Memory.leb a next=true).
+      Memory.widen_with (residue_limit_at cfg s source p) ts (lookup_state (current s) p) (Some a)
+      else Memory.join (lookup_state (current s) p) (Some a)).
+    assert (Hupper:Memory.leb (lookup_state (current s) p) next=true /\ Memory.leb (Some a) next=true).
     { unfold next;destruct (N.leb _ _);[apply state_widen_upper with (vars:=vars)|apply state_join_upper with (vars:=vars)];
         [apply Hs|exact Ha|apply Hs|exact Ha]. }
     cbn [waiting current]. split;[apply enqueue_ok,Hqueue|split].
@@ -203,7 +206,8 @@ Proof.
   - destruct Hin as [Heq|H];[inversion Heq;subst q;eapply instruction_target_in_solver;[exact Hi|left;reflexivity]|contradiction].
   - destruct Hin as [Heq|[Heq|H]];try contradiction;inversion Heq;subst q;
       eapply instruction_target_in_solver;[exact Hi|left;reflexivity|exact Hi|right;left;reflexivity].
-  - apply in_map_iff in Hin;destruct Hin as [dest [Heq Hdest]];inversion Heq;subst q;apply points_in_solver,Hdest.
+  - apply in_map_iff in Hin;destruct Hin as [dest [Heq Hdest]];inversion Heq;subst q.
+    apply points_in_solver; eapply jump_destinations_in; exact Hdest.
 Qed.
 
 Lemma successors_bottom w c p q b : In (q,b) (successors w c p None) -> b=None.
@@ -213,7 +217,7 @@ Proof.
   - destruct Hin as [Heq|H];[inversion Heq;reflexivity|contradiction].
   - destruct Hin as [Heq|H];[inversion Heq;reflexivity|contradiction].
   - destruct Hin as [Heq|[Heq|H]];try contradiction;inversion Heq;reflexivity.
-  - apply in_map_iff in Hin;destruct Hin as [dest [Heq Hdest]];inversion Heq;subst;destruct q;reflexivity.
+  - apply in_map_iff in Hin;destruct Hin as [dest [Heq Hdest]];inversion Heq;subst;destruct e, q;reflexivity.
 Qed.
 
 Lemma edge_closed_monotone w c i j p : edge_closed w c i p -> invariant_le i j ->

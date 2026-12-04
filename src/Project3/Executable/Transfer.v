@@ -73,13 +73,19 @@ Definition store w a x e := match a with None => None | Some m =>
 Definition target w e p a := match p with
 | End => a | Normal l | Ghost l => Backward.filter w (Binary Syntax.Eq e (Lit l)) true a end.
 
+Definition jump_destinations c e := match e with
+| Lit l => [dispatch c l] | _ => points c end.
+
+Definition jump_target w e p a := match e with
+| Lit _ => a | _ => target w e p a end.
+
 Definition successors w c p a : list (point*state) := match fetch p c with
 | None => []
 | Some (ISet x e q) => [(q,assign w a x e)]
 | Some (IWrite x e q) => [(q,store w a x e)]
 | Some (INop q) => [(q,a)]
 | Some (ITest e yes no) => [(yes,Backward.filter w e true a);(no,Backward.filter w e false a)]
-| Some (IJump e) => map (fun q => (q,target w e q a)) (points c)
+| Some (IJump e) => map (fun q => (q,jump_target w e q a)) (jump_destinations c e)
 end.
 
 (* Lemmas and theorems. *)
@@ -258,6 +264,26 @@ Proof.
     apply EBinary; [exact He|constructor].
 Qed.
 
+Lemma jump_destinations_in c e q : In q (jump_destinations c e) -> In q (points c).
+Proof.
+  destruct e; cbn [jump_destinations]; try (intros H; exact H).
+  intros [<-|[]]; apply dispatch_in.
+Qed.
+
+Lemma jump_destination_sound w c e m z : eval w m e (Int z) ->
+  In (dispatch c z) (jump_destinations c e).
+Proof.
+  destruct e; cbn [jump_destinations]; try (intros _; apply dispatch_in).
+  intro H; inversion H; subst; left; reflexivity.
+Qed.
+
+Lemma jump_target_sound w c e a m z : 1<=w -> gamma a m -> eval w m e (Int z) ->
+  gamma (jump_target w e (dispatch c z) a) m.
+Proof.
+  intros Hw Ha He. destruct e; cbn [jump_target]; try exact Ha;
+    eapply target_sound; eauto.
+Qed.
+
 Theorem local_simulation w c p a m q n : 1<=w -> gamma a m -> step w c (p,m) (q,n) ->
   exists b, In (q,b) (successors w c p a) /\ gamma b n.
 Proof.
@@ -269,7 +295,7 @@ Proof.
   - destruct b.
     + eexists. split; [left;reflexivity|eapply filter_sound;eauto].
     + eexists. split; [right;left;reflexivity|eapply filter_sound;eauto].
-  - exists (target w e (dispatch c z) a). split.
-    + apply in_map_iff. exists (dispatch c z). split; [reflexivity|apply dispatch_in].
-    + eapply target_sound;eauto.
+  - exists (jump_target w e (dispatch c z) a). split.
+    + apply in_map_iff. exists (dispatch c z). split; [reflexivity|eapply jump_destination_sound;eauto].
+    + eapply jump_target_sound;eauto.
 Qed.

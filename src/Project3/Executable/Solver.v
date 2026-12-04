@@ -95,6 +95,9 @@ Definition work_order ts vars ps delay a b :=
 
 Definition contribute ts (vars : list string) ps (delay : N) cfg source (s : work) (contribution : point*state) :=
   let '(p,a):=contribution in
+  match a with
+  | None => s
+  | Some _ =>
   if in_dec point_eq_dec p ps then
   let old:=lookup_state (current s) p in
   if Memory.leb a old then s else
@@ -111,7 +114,8 @@ Definition contribute ts (vars : list string) ps (delay : N) cfg source (s : wor
       (if cyclic_contribution s source p && has_residue_growth old a
        then N.succ(count_at(residue_growths s)p) else count_at(residue_growths s)p) (residue_growths s)
       else residue_growths s)
-  else s.
+  else s
+  end.
 
 Definition process w c ts vars ps delay cfg p s :=
   fold_left (contribute ts vars ps delay cfg p) (successors w c p (lookup_state (current s) p)) s.
@@ -168,8 +172,8 @@ Qed.
 Lemma contribute_valid ts vars ps delay cfg source s contribution : work_valid vars s ->
   state_valid vars (snd contribution) -> work_valid vars (contribute ts vars ps delay cfg source s contribution).
 Proof.
-  destruct contribution as [p a];intros Hs Ha;unfold contribute.
-  destruct (in_dec point_eq_dec p ps);[|exact Hs]. destruct (Memory.leb a _) eqn:Hle;[exact Hs|].
+  destruct contribution as [p [a|]];intros Hs Ha;unfold contribute;[|exact Hs].
+  destruct (in_dec point_eq_dec p ps);[|exact Hs]. destruct (Memory.leb (Some a) _) eqn:Hle;[exact Hs|].
   unfold work_valid;cbn [current];apply put_state_valid;[exact Hs|].
   destruct (N.leb delay _);[apply state_widen_valid|apply state_join_valid];[apply Hs|exact Ha|apply Hs|exact Ha].
 Qed.
@@ -211,9 +215,9 @@ Lemma contribute_progress ts vars ps delay cfg source s contribution : work_vali
   let next:=contribute ts vars ps delay cfg source s contribution in
   next=s \/ rank_lt (work_rank ts vars ps delay next) (work_rank ts vars ps delay s).
 Proof.
-  destruct contribution as [p a];intros Hs Ha;unfold contribute.
+  destruct contribution as [p [a|]];intros Hs Ha;unfold contribute;[|left;reflexivity].
   destruct (in_dec point_eq_dec p ps) as [Hp|Hp];[|left;reflexivity].
-  destruct (Memory.leb a (lookup_state (current s) p)) eqn:Hskip;[left;reflexivity|].
+  destruct (Memory.leb (Some a) (lookup_state (current s) p)) eqn:Hskip;[left;reflexivity|].
   right;unfold work_rank;eapply (rank_sum_lt point_eq_dec ps _ _ (p:=p));[exact Hp| |].
   - cbn [current counts];rewrite lookup_put_same,count_add_same;apply local_rank_progress;[apply Hs|exact Ha|exact Hskip].
   - intros q Hne;cbn [current counts];rewrite lookup_put_other,count_add_other by assumption;reflexivity.

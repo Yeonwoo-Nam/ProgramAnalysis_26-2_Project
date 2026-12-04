@@ -586,9 +586,10 @@ Proof.
     intros y Hy;apply Hscope;right;exact Hy.
   - destruct Hin as [Heq|H];[inversion Heq;subst;exact Ha|contradiction].
   - destruct Hin as [Heq|[Heq|H]];try contradiction;inversion Heq;subst b;apply filter_valid;assumption.
-  - change (In (q,b) (map (fun dest => (dest,target w e dest a)) (points c))) in Hin.
+  - change (In (q,b) (map (fun dest => (dest,jump_target w e dest a)) (jump_destinations c e))) in Hin.
     apply in_map_iff in Hin;destruct Hin as [dest [Heq Hdest]];inversion Heq;subst b.
-    apply target_valid;assumption.
+    destruct e; cbn [jump_target] in *; try exact Ha;
+      apply target_valid;assumption.
 Qed.
 
 Lemma rs_join_upper a b : RS.rleb a (canonical_set(RS.rjoin a b))=true /\

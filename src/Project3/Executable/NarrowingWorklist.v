@@ -61,7 +61,7 @@ Qed.
 Definition key_eq_dec (a b : Z*Z) : {a=b}+{a<>b}.
 Proof. decide equality;apply Z.eq_dec. Defined.
 Definition point_destinations c p := match fetch p c with
-| None => [] | Some(IJump _) => points c | Some i => instruction_targets i end.
+| None => [] | Some(IJump e) => jump_destinations c e | Some i => instruction_targets i end.
 Definition dependency_graph c := map (fun p => (p,map point_key (point_destinations c p))) (points c).
 Definition dependent_keys (g : list(point*list(Z*Z))) k :=
   flat_map (fun row => if key_eq_dec (point_key(fst row)) k then snd row else []) g.
@@ -76,7 +76,8 @@ Definition source_contribution w c p k a acc := match fetch p c with
     let next:=if key_eq_dec(point_key yes)k then Memory.join acc (Backward.filter w e true a) else acc in
     if key_eq_dec(point_key no)k then Memory.join next (Backward.filter w e false a) else next
 | Some(IJump e) => fold_left (fun acc q =>
-    if key_eq_dec (point_key q) k then Memory.join acc (target w e q a) else acc) (points c) acc
+    if key_eq_dec (point_key q) k then Memory.join acc (jump_target w e q a) else acc)
+    (jump_destinations c e) acc
 end.
 Definition source_incoming w c k i a (row : point*list(Z*Z)) :=
   if in_dec key_eq_dec k (snd row) then

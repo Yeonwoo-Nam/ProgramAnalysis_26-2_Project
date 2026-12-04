@@ -1,7 +1,7 @@
 # Project 3 benchmark results
 
-Retested on 2026-12-05 on an Intel Core i9-12900KF using revision `b85d88b`
-with the relation-preserving assignment transfer in the working tree.
+Retested on 2026-12-05 on an Intel Core i9-12900KF using revision `179d8fc`
+with direct literal jumps and early bottom rejection in the working tree.
 The release build used OCaml 5.3.0, Dune 3.24.1, Menhir 20260209, and the
 four grader files from starter commit `cd2bf60`. Each case ran with
 `_build/default/bin/main.exe -analyze` with narrowing enabled, a widening
@@ -18,9 +18,8 @@ including assignment targets, address operands, and dereferences.
 **23 of 24** cases matched the expected result, with zero false positives.
 `watermark/12.d` hit the 30-second cutoff.
 
-`no-watermark/11.d` was the only classification change from the previous
-delay-10 run. Across the 23 cases completed in both runs, total wall-clock
-time went from 12.366 s to 12.200 s.
+The same 23 cases completed before and after the jump changes. Their total
+wall-clock time went from 12.200 s to 11.818 s.
 
 | Case | Result | Expected result | Time (s) | Lines of code | Distinct variables |
 | --- | --- | --- | ---: | ---: | ---: |
@@ -30,12 +29,12 @@ time went from 12.366 s to 12.200 s.
 | [no-watermark/04.d](../../watercheck/examples/no-watermark/04.d) | None | No watermark | 0.002 | 2 | 2 |
 | [no-watermark/05.d](../../watercheck/examples/no-watermark/05.d) | None | No watermark | 0.005 | 12 | 4 |
 | [no-watermark/06.d](../../watercheck/examples/no-watermark/06.d) | None | No watermark | 0.002 | 5 | 4 |
-| [no-watermark/07.d](../../watercheck/examples/no-watermark/07.d) | None | No watermark | 0.015 | 6 | 2 |
+| [no-watermark/07.d](../../watercheck/examples/no-watermark/07.d) | None | No watermark | 0.013 | 6 | 2 |
 | [no-watermark/08.d](../../watercheck/examples/no-watermark/08.d) | None | No watermark | 0.004 | 6 | 3 |
-| [no-watermark/09.d](../../watercheck/examples/no-watermark/09.d) | None | No watermark | 0.570 | 26 | 20 |
-| [no-watermark/10.d](../../watercheck/examples/no-watermark/10.d) | None | No watermark | 3.070 | 53 | 22 |
+| [no-watermark/09.d](../../watercheck/examples/no-watermark/09.d) | None | No watermark | 0.530 | 26 | 20 |
+| [no-watermark/10.d](../../watercheck/examples/no-watermark/10.d) | None | No watermark | 2.956 | 53 | 22 |
 | [no-watermark/11.d](../../watercheck/examples/no-watermark/11.d) | None | No watermark | 0.022 | 8 | 2 |
-| [no-watermark/12.d](../../watercheck/examples/no-watermark/12.d) | None | No watermark | 7.926 | 50 | 27 |
+| [no-watermark/12.d](../../watercheck/examples/no-watermark/12.d) | None | No watermark | 7.735 | 50 | 27 |
 | [watermark/01.d](../../watercheck/examples/watermark/01.d) | Candidates | Watermark | 0.002 | 3 | 3 |
 | [watermark/02.d](../../watercheck/examples/watermark/02.d) | Candidates | Watermark | 0.002 | 3 | 3 |
 | [watermark/03.d](../../watercheck/examples/watermark/03.d) | Candidates | Watermark | 0.002 | 3 | 3 |
@@ -45,7 +44,7 @@ time went from 12.366 s to 12.200 s.
 | [watermark/07.d](../../watercheck/examples/watermark/07.d) | Candidates | Watermark | 0.002 | 4 | 3 |
 | [watermark/08.d](../../watercheck/examples/watermark/08.d) | Candidates | Watermark | 0.005 | 6 | 2 |
 | [watermark/09.d](../../watercheck/examples/watermark/09.d) | Candidates | Watermark | 0.009 | 6 | 2 |
-| [watermark/10.d](../../watercheck/examples/watermark/10.d) | Candidates | Watermark | 0.522 | 27 | 20 |
+| [watermark/10.d](../../watercheck/examples/watermark/10.d) | Candidates | Watermark | 0.487 | 27 | 20 |
 | [watermark/11.d](../../watercheck/examples/watermark/11.d) | Candidates | Watermark | 0.025 | 6 | 2 |
 | [watermark/12.d](../../watercheck/examples/watermark/12.d) | Timeout | Watermark | ≥30.000 | 12000 | 21 |
 
@@ -71,6 +70,25 @@ reports zero. [Case 11](../../watercheck/examples/no-watermark/11.d) ·
 
 In the separate `examples/3.d` regression, the five P1 candidates for `y`
 remain, and all five P2 false candidates for `x + y` are gone. [Example 3](../../watercheck/examples/3.d)
+
+## Effect of direct jump handling
+
+Literal jumps now dispatch directly to the normal or ghost label, or to
+`END` when the label is absent. Narrowing uses the same destination. The
+worklist skips bottom contributions before checking point membership,
+including contributions from computed jumps.
+[Jump transfer](../../src/Project3/Executable/Transfer.v) ·
+[Narrowing dependencies](../../src/Project3/Executable/NarrowingWorklist.v) ·
+[Worklist updates](../../src/Project3/Executable/Solver.v)
+
+`watermark/12.d` contains 485 literal jumps and 36,080 control-flow points,
+including `END`. In the earlier profile, each visit to the first jump
+generated 36,080 contributions and spent about 1.9 s scanning the worklist's
+point list. With both changes, that jump contributes one state. In an
+instrumented run, validation and solver setup still took about 8.7 s. By
+10,000 worklist dequeues, successor processing had taken 6.3 s and dependency
+history updates had taken 3.8 s. The 30-second cutoff was still reached
+during the solver. [Watermark case 12](../../watercheck/examples/watermark/12.d)
 
 ## Where the gotos land
 
