@@ -70,7 +70,7 @@ Extract Constant Z.div => "Int_runtime.div".
 Extract Constant Z.modulo => "Int_runtime.modulo".
 Extract Constant Z.gcd => "Int_runtime.gcd".
 
-Extraction "verified_core.ml" analyze default_residue_policy check_invariant candidates
+Extraction "verified_core.ml" analyze analyze_with default_residue_policy check_invariant candidates
   Narrowing.narrowing_step included
   compile variables initial lookup_state point_key key_point
   Memory.leb abstract_filter evaluate assign normalize

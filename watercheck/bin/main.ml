@@ -11,8 +11,10 @@ let opt_analyze = ref false
 let opt_widen_delay = ref Verified_bridge.default_widen_delay
 let opt_residue_limit = ref 32
 let opt_residue_delay = ref 2
-let opt_narrow = ref true
+let opt_narrow = ref Verified_bridge.default_narrowing_mode
 let opt_stats = ref false
+
+let set_narrowing mode = Arg.Unit (fun () -> opt_narrow := mode)
 
 let main () =
   Arg.parse
@@ -29,8 +31,9 @@ let main () =
         Printf.sprintf "updates before widening (default %d)" Verified_bridge.default_widen_delay);
       ("-residue-limit", Arg.Set_int opt_residue_limit, "residue size ceiling on detected cycles (default 32)");
       ("-residue-delay", Arg.Set_int opt_residue_delay, "cyclic residue-growth updates before aggressive widening (default 2)");
-      ("-narrow", Arg.Set opt_narrow, "enable narrowing to stabilization (default on)");
-      ("-no-narrow", Arg.Clear opt_narrow, "disable narrowing");
+      ("-narrow", set_narrowing AlwaysNarrow, "always narrow to stabilization");
+      ("-no-narrow", set_narrowing NeverNarrow, "disable narrowing");
+      ("-narrow-if-maybe", set_narrowing NarrowIfMaybe, "narrow only if widening finds a candidate (default)");
       ("-stats", Arg.Set opt_stats, "print analysis statistics to stderr");
     ]
     (fun x -> src := x)
@@ -50,9 +53,9 @@ let main () =
      Analyzer.(trans_intp pgm |> Mem.string_of_t |> print_endline));
   (if !opt_analyze then
      Analyzer.(
-       let result = Verified_bridge.analyze ~widen_delay:!opt_widen_delay
+       let result = Verified_bridge.analyze_with ~widen_delay:!opt_widen_delay
            ~residue_limit:!opt_residue_limit ~residue_delay:!opt_residue_delay
-           ~narrow:!opt_narrow pgm in
+           !opt_narrow pgm in
        result |> watermarks
        |> List.map (fun (l, w) -> "(" ^ string_of_lbl l ^ ", " ^ w ^ ")")
        |> String.concat "; " |> print_endline;

@@ -31,7 +31,61 @@ Definition memory_candidates p a :=
 Definition candidates i := flat_map (fun binding =>
   memory_candidates (key_point (fst binding)) (snd binding)) (PMap.elements i).
 
+Definition memory_has_candidate a :=
+  let cells := SMap.elements (env a) in
+  if existsb (fun c => possible_p1 (numbers (snd c))) cells then true else
+  existsb (fun '(x,cx) => existsb (fun '(y,cy) =>
+    match String.compare x y with
+    | Datatypes.Lt => possible_p2 a x cx y cy
+    | _ => false
+    end) cells) cells.
+
+Definition has_candidate i :=
+  existsb (fun binding => memory_has_candidate (snd binding)) (PMap.elements i).
+
 (* Lemmas and theorems. *)
+
+Local Definition nonempty {A} (xs : list A) := match xs with [] => false | _ => true end.
+
+Local Lemma nonempty_app A (xs ys : list A) :
+  nonempty (xs ++ ys) = (if nonempty xs then true else nonempty ys).
+Proof. destruct xs; reflexivity. Qed.
+
+Local Lemma nonempty_flat_map A B (f : A -> list B) xs :
+  nonempty (flat_map f xs) = existsb (fun x => nonempty (f x)) xs.
+Proof.
+  induction xs as [|x xs IH]; cbn [flat_map existsb]; [reflexivity|].
+  rewrite nonempty_app, IH. destruct (nonempty (f x)); reflexivity.
+Qed.
+
+Local Lemma existsb_pointwise A (f g : A -> bool) xs :
+  (forall x, f x = g x) -> existsb f xs = existsb g xs.
+Proof. intro H; induction xs; cbn; [reflexivity|now rewrite H, IHxs]. Qed.
+
+Local Lemma memory_has_candidate_spec p a :
+  nonempty (memory_candidates p a) = memory_has_candidate a.
+Proof.
+  unfold memory_candidates, memory_has_candidate.
+  rewrite nonempty_app, !nonempty_flat_map.
+  replace (existsb _ (SMap.elements (env a)))
+    with (existsb (fun c => possible_p1 (numbers (snd c))) (SMap.elements (env a))).
+  - destruct (existsb _ _); [reflexivity|].
+    apply existsb_pointwise. intros [x cx]; cbn [nonempty].
+    rewrite nonempty_flat_map.
+    apply existsb_pointwise. intros [y cy].
+    cbn. destruct (String.compare x y); [reflexivity| |reflexivity].
+    destruct (possible_p2 a x cx y cy); reflexivity.
+  - apply existsb_pointwise. intros [x c]; cbn.
+    destruct (possible_p1 (numbers c)); reflexivity.
+Qed.
+
+Lemma has_candidate_false i : has_candidate i = false <-> candidates i = [].
+Proof.
+  assert (H : nonempty (candidates i) = has_candidate i).
+  { unfold candidates, has_candidate. rewrite nonempty_flat_map.
+    apply existsb_pointwise. intro binding. apply memory_has_candidate_spec. }
+  rewrite <- H. destruct (candidates i); cbn [nonempty]; split; congruence.
+Qed.
 
 Lemma interval_mod_sound i z : imem i z -> z mod 260401=123 -> interval_mod i=true.
 Proof.

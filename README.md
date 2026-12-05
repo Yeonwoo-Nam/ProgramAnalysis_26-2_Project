@@ -112,8 +112,10 @@ independently for the two moduli. All three numeric CLI controls are nonnegative
 A ceiling above 2389 has the same size effect as 2389; the growth delay still
 applies. Interval/congruence constraints remain available.
 
-Interval and residue narrowing run to stabilization by default. `-no-narrow`
-disables them; `-narrow` explicitly enables them. Neither flag takes a round count.
+By default, Watercheck narrows to stabilization only when the widening result
+contains a candidate. Use `-narrow-if-maybe` to select this mode explicitly,
+`-narrow` to always narrow, or `-no-narrow` to skip narrowing. The conditional
+mode stops its first scan at the first candidate and reuses the widening result.
 `-stats` prints updates, widening count, and the count of internal P1 and P2
 candidates to stderr.
 

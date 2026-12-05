@@ -650,8 +650,9 @@ point. An empty result prints a blank line. Invalid programs exit with an error.
 
 ### 7.4 Proper interval and residue narrowing
 
-The narrowing precision phase is enabled by default without a numeric round
-limit. `-no-narrow` disables it; `-narrow` explicitly enables it.
+By default, the analyzer narrows when the widening result has a candidate.
+`-narrow` always narrows and `-no-narrow` skips narrowing. Narrowing runs to
+stabilization without a numeric round limit.
 `Narrowing.v` defines standard interval narrowing: replace an infinite endpoint
 by the corresponding incoming bound; keep a finite endpoint fixed; normalize
 inconsistent intervals to bottom. Apply this to variable numbers and relational

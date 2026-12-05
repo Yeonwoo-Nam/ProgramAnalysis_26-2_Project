@@ -105,6 +105,51 @@ setup brought the combined time for those phases from 8.54 s to 1.75 s.
 [Solver point index](../../src/Project3/Executable/Solver.v) ·
 [Pair arithmetic](../../src/Project3/Executable/Transfer.v)
 
+## Conditional narrowing
+
+Compared `-narrow` with `-narrow-if-maybe` on all 24 cases using the same
+OCaml 5.3.0 release executable at `373fc18` plus the conditional narrowing
+change. Both modes used widening delay 10, residue growth delay 2, and residue
+ceiling 32. The wall times include process startup and parsing. Runs were
+sequential and alternated mode order. The completed cases show the median of
+three runs per mode. The timeout case ran once per mode with a 30-second
+cutoff.
+
+| Case | Always narrow (s) | Narrow if maybe (s) |
+| --- | ---: | ---: |
+| no-watermark/01.d | 0.0017 | 0.0015 |
+| no-watermark/02.d | 0.0022 | 0.0020 |
+| no-watermark/03.d | 0.0018 | 0.0018 |
+| no-watermark/04.d | 0.0017 | 0.0017 |
+| no-watermark/05.d | 0.0049 | 0.0039 |
+| no-watermark/06.d | 0.0020 | 0.0019 |
+| no-watermark/07.d | 0.0092 | 0.0098 |
+| no-watermark/08.d | 0.0038 | 0.0036 |
+| no-watermark/09.d | 0.5122 | 0.4311 |
+| no-watermark/10.d | 2.5377 | 1.9518 |
+| no-watermark/11.d | 0.0204 | 0.0167 |
+| no-watermark/12.d | 4.7099 | 4.1362 |
+| watermark/01.d | 0.0023 | 0.0022 |
+| watermark/02.d | 0.0018 | 0.0018 |
+| watermark/03.d | 0.0019 | 0.0019 |
+| watermark/04.d | 0.0020 | 0.0022 |
+| watermark/05.d | 0.0032 | 0.0034 |
+| watermark/06.d | 0.0032 | 0.0030 |
+| watermark/07.d | 0.0017 | 0.0018 |
+| watermark/08.d | 0.0056 | 0.0055 |
+| watermark/09.d | 0.0091 | 0.0090 |
+| watermark/10.d | 0.4551 | 0.4614 |
+| watermark/11.d | 0.0292 | 0.0238 |
+| watermark/12.d | 30.0750 (timeout) | 30.0761 (timeout) |
+| **Sum of 23 completed medians** | **8.3226** | **7.0779** |
+| **Sum including the timeout run** | **38.3976** | **37.1540** |
+
+The completed cases took **15.0% less time** in total and printed identical
+output. The total including the timeout was **3.2% lower**. Widening alone
+ruled out all candidates on the 12 `no-watermark` cases, so those skipped
+narrowing. The 11 completed `watermark` cases still ran narrowing. The CLI and
+the grader's `Analyzer.analysis` entry point now default to conditional narrowing.
+
 ## Where the gotos land
 
 The parser numbers command nodes in the AST, including sequences. `goto 4`

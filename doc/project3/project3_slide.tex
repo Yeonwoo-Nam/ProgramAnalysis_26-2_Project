@@ -1,0 +1,230 @@
+% Build: latexmk -cd -pdf doc/project3/project3_slide.tex
+\documentclass[aspectratio=169,11pt]{beamer}
+\usepackage[utf8]{inputenc}
+\usepackage{kotex}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb,mathtools}
+\usepackage{booktabs,array}
+\usepackage{pdfpages}
+
+\definecolor{Navy}{HTML}{19354A}
+\definecolor{Teal}{HTML}{087F8C}
+\definecolor{Pale}{HTML}{EFF6F7}
+\setbeamercolor{normal text}{fg=Navy,bg=white}
+\setbeamercolor{structure}{fg=Teal}
+\setbeamercolor{frametitle}{fg=white,bg=Navy}
+\setbeamercolor{title}{fg=Navy}
+\setbeamercolor{block title}{fg=white,bg=Teal}
+\setbeamercolor{block body}{fg=Navy,bg=Pale}
+\setbeamercolor{footline}{fg=Navy,bg=white}
+\setbeamerfont{title}{size=\LARGE,series=\bfseries}
+\setbeamerfont{frametitle}{size=\large,series=\bfseries}
+\setbeamerfont{block title}{size=\normalsize,series=\bfseries}
+\setbeamersize{text margin left=8mm,text margin right=8mm}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{itemize item}{\small\raisebox{.15ex}{\(\bullet\)}}
+\setbeamertemplate{footline}{%
+  \leavevmode\hbox{%
+    \begin{beamercolorbox}[wd=.88\paperwidth,ht=2.8ex,dp=1.3ex,leftskip=8mm]{footline}%
+      \scriptsize Project 3\quad\textcolor{Teal}{\insertsectionhead}
+    \end{beamercolorbox}%
+    \begin{beamercolorbox}[wd=.12\paperwidth,ht=2.8ex,dp=1.3ex,rightskip=8mm plus1fil]{footline}%
+      \hfill\scriptsize\insertframenumber/\inserttotalframenumber
+    \end{beamercolorbox}}}
+
+\newcommand{\compact}{%
+  \setlength{\abovedisplayskip}{4pt}%
+  \setlength{\belowdisplayskip}{4pt}%
+  \setlength{\abovedisplayshortskip}{2pt}%
+  \setlength{\belowdisplayshortskip}{2pt}%
+  \setlength{\jot}{3pt}}
+\newcommand{\Int}{\mathsf{Int}}
+\newcommand{\Loc}{\mathsf{Loc}}
+\newcommand{\Read}{\mathsf{readInt}}
+\newcommand{\End}{\mathsf{End}}
+\newcommand{\source}[1]{\par\smallskip{\raggedleft\scriptsize #1\par}}
+
+\title{프로그램분석 26F Project 3}
+\subtitle{검증된 워터첵 분석기의 구현과 평가}
+\author{남연우(Yeonwoo Nam)}
+\institute{2024-21504}
+\date{}
+
+\begin{document}
+
+\begin{frame}
+  \titlepage
+\end{frame}
+
+\section{의미공간과 분석 결과}
+
+\begin{frame}{Project 1--2와 달라진 D의 실행 의미}
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{@{}p{.13\textwidth}p{.32\textwidth}p{.49\textwidth}@{}}
+\toprule
+ & \textbf{Project 1--2의 모델} & \textbf{Project 3의 skeleton 모델}\\
+\midrule
+메모리 & 전체 함수 $\mathbb Z\to\mathbb Z$, 주어진 초기 메모리 집합
+  & 초기 메모리는 비어 있다. 각 셀의 상태는 undefined, $\Int(n)$, $\Loc(x)$ 중 하나다.\\ \\
+포인터 & 정수 주소를 읽고 쓴다.
+  & 위치 태그가 필요하다. 잘못된 태그나 정의되지 않은 셀의 읽기는 실패한다.\\ \\
+연산 & 수학적 정수 $\mathbb Z$
+  & $63$비트 정수 산술의 over/underflow를 고려한다.\\ \\
+$\Read$ & 임의의 정수를 선택한다.
+  & $[124,260523]$ 범위 밖 입력은 실행 오류로 처리한다.\\ 
+\bottomrule
+\end{tabular}
+\end{frame}
+
+% \section{시간과 메모리 최적화}
+
+% \begin{frame}{같은 계산에서 불필요한 작업 줄이기}
+% \small
+% \renewcommand{\arraystretch}{1.3}
+% \begin{tabular}{@{}p{.25\textwidth}p{.69\textwidth}@{}}
+% \toprule
+% \textbf{기법} & \textbf{같은 결과를 더 적은 작업으로 계산하는 방법}\\
+% \midrule
+% AVL 인덱스
+%   & 명령어 조회와 지점 소속 검사를 리스트 순회에서 AVL 조회로 바꾼다.
+%     같은 명령어와 소속 여부를 얻는다. 레이블 중복 검사에도 인덱스를 쓴다.\\
+% $\bot$의 조기 처리
+%   & 도달 상태를 추가하지 않는 기여는 지점 소속 검사 전에 버린다.\\
+% 쌍의 산술
+%   & 쌍에는 구간과 합동만 저장하므로 두 성분을 바로 계산한다.
+%     나중에 버리는 나머지 집합 계산과 임시 할당이 사라진다.\\
+% 정확한 정수의 표현
+%   & 표현 범위 안에서는 검사된 OCaml 정수 연산을 사용한다.
+%     범위를 벗어나면 추출된 이진 정수 연산으로 같은 수학적 값을 계산한다.\\
+% \bottomrule
+% \end{tabular}
+% \source{\texttt{ControlFlow.v}, \texttt{Solver.v}, \texttt{Transfer.v}, \texttt{int\_runtime.ml}}
+% \end{frame}
+
+% \begin{frame}{Worklist의 조회와 재계산 비용}
+% \small
+% \begin{itemize}
+%   \item 상승 단계의 큐는 이미 대기 중인 지점을 한 번만 저장한다.
+%         모든 간선이 레이블 증가 방향이고 \texttt{goto}가 없으면
+%         순환 탐지용 이력을 만들 필요가 없다.
+%   \item 하강 단계에서 predecessor 인덱스를 한 번 만든다.
+%         각 지점에는 같은 predecessor들의 기여를 모으고,
+%         상태가 바뀐 지점에 의존하는 곳만 다시 예약한다.
+%         이미 안정된 지점에서는 기존 메모리를 재사용한다.
+% \end{itemize}
+% \begin{block}{인덱스가 줄인 비용}
+%   20변수 벤치마크에서 전체 순회 대신 인덱스를 사용한 narrowing은
+%   $24.582\,\mathrm{ms}$에서 $5.590\,\mathrm{ms}$로 줄었다.
+%   전체 파이프라인의 할당량은 OCaml word 기준 3{,}920만에서 2{,}010만으로 줄었다.
+% \end{block}
+% \source{입력 범위 적용 전 벤치마크, \texttt{evaluation.md}}
+% \end{frame}
+
+\section{정밀도와 비용 조절}
+
+\begin{frame}{분석 제어 파라미터}
+\small
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{@{}p{.23\textwidth}p{.20\textwidth}p{.51\textwidth}@{}}
+\toprule
+\textbf{파라미터} & \textbf{현재 설정} & \textbf{분석에 미치는 영향}\\
+\midrule
+Widening 지연 & 10회
+  & 지점별 합류 갱신 횟수가 차면 widening을 시작한다.\\
+구간 widening 임계값 & $0$, $122$, $123$, $124$, $-2^{62}$, $2^{62}-1$, 소스 상수 $c$와 $c\pm1$
+  & 새 범위를 덮는 가장 가까운 임계값을 사용한다.\\
+나머지 widening 한도 & 모듈러스당 32개
+  & Widening 중 순환에서 성장하는 성분이 이 크기를 넘으면 $\top$으로 바꾼다.\\
+나머지 widening 지연 & 2회
+  & 지점별 횟수가 차면 widening 중 순환에서 성장하는 성분을 $\top$으로 둔다.\\
+나머지 이항연산 한도 & 4096쌍
+  & 모듈러스별 쌍 수가 한도를 넘으면 $\top$으로 둔다.\\
+유한 구간 열거 폭 & 256
+  & $u-\ell$이 이 값 이하이면 나머지를 다듬는다.\\
+Narrowing & 후보가 있을 때
+  & Widening 결과에 후보가 있으면 구간과 나머지를 좁힌다.\\
+\bottomrule
+\end{tabular}
+\smallskip
+
+\end{frame}
+
+\section{평가 결과와 시간 초과}
+
+\begin{frame}{평가 결과와 \texttt{watermark/12.d}}
+\small\compact
+30초 제한 평가에서 24개 중 23개가 완료되어 예상 결과와 일치했다.
+\medskip
+
+\begin{block}{\texttt{watermark/12.d}에서 실제로 도달하는 P1}
+  초기 대입들과 유한 반복문을 지나면 26행의 \texttt{v15 := 123}에 도달한다.
+  이어지는 반복문은 \texttt{v15}에 $260401$을 네 번 더한다.
+  \[
+    \mathtt{v15} = 123 + k\cdot260401 \quad (k=0,1,2,3,4).
+  \]
+  이 다섯 값은 모두 P1을 만족한다.
+\end{block}
+\medskip
+
+이 파일은 30초 제한에 걸려 후보 목록을 출력하기 전에 종료됐다.
+% \source{\texttt{result.md}, \texttt{watermark/12.d} 24--28행}
+\end{frame}
+
+% \begin{frame}{시간 초과까지 어디에 비용을 썼나}
+% \small
+% \begin{itemize}
+%   \item 12{,}000줄, 변수 21개, 제어 지점 36{,}080개(\(\End\) 포함).
+%         도달 지점마다 최대 $21^2=441$개의 순서쌍에 합과 차를 저장한다.
+%   \item 485개 \texttt{goto}의 목적지는 상수다.
+%         첫 점프는 기존 구현에서 36{,}080개 기여를 만들었고,
+%         직접 dispatch로 바꾼 뒤에는 한 곳에만 전파한다.
+%   \item 별도 측정에서 레이블 검증, CFG 구성, solver 준비는
+%         인덱스 도입으로 8.54초에서 1.75초로 줄었다.
+%   \item 30초 평가와 같은 버전을 계측했다.
+%         큐에서 지점을 1만 번 꺼낼 때까지 후속 전이 처리에 6.3초,
+%         의존 이력 갱신에 3.8초를 썼다.
+% \end{itemize}
+% \begin{block}{인덱스를 사용한 뒤에도 상승 단계에서 시간 초과}
+%   \texttt{-no-narrow}로 실행한 별도 진단에서도 600초 제한에 도달했다.
+%   종료 상태는 124이고 최대 RSS는 17.39\,GiB였다.
+%   지점마다 상태를 저장하고 전이와 의존 이력을 반복해서 갱신하는 비용이 남았다.
+% \end{block}
+% \source{\texttt{result.md}의 30초 평가 및 600초 진단}
+% \end{frame}
+
+\begin{frame}{예제별 분석 시간 (초)}
+\small
+\centering
+\setlength{\tabcolsep}{14pt}
+\begin{tabular}{lrr}
+\toprule
+\textbf{파일} & \texttt{no-watermark/} & \texttt{watermark/}\\
+\midrule
+\texttt{01.d} & 0.002 & 0.002\\
+\texttt{02.d} & 0.002 & 0.002\\
+\texttt{03.d} & 0.002 & 0.002\\
+\texttt{04.d} & 0.002 & 0.002\\
+\texttt{05.d} & 0.005 & 0.003\\
+\texttt{06.d} & 0.002 & 0.004\\
+\texttt{07.d} & 0.013 & 0.002\\
+\texttt{08.d} & 0.004 & 0.005\\
+\texttt{09.d} & 0.530 & 0.009\\
+\texttt{10.d} & 2.956 & 0.487\\
+\texttt{11.d} & 0.022 & 0.025\\
+\texttt{12.d} & 7.735 & $\geq$30.000\\
+\bottomrule
+\end{tabular}
+\par\smallskip
+{\footnotesize 예제당 1회 측정. 실행 시작과 파싱을 포함하며 30초에서 중단한다.}
+\end{frame}
+
+\renewcommand{\appendixname}{부록 (Project 2)}
+\appendix
+% Embed the checked-in deck at its original page size and with its own footer.
+\includepdf[
+  pages=-,
+  pagecommand={\thispagestyle{empty}}
+]{../project2/project2_slide.pdf}
+
+\end{document}

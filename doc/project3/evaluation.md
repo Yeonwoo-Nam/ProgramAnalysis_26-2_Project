@@ -103,7 +103,7 @@ candidate locations.
 | Control | Current default | Access | Effect and soundness conditions |
 | --- | --- | --- | --- |
 | Widening delay | `10` | CLI: `-widen-delay N` | Allows N updates per point before interval/product widening. Residue acceleration also waits for this phase. Any finite, nonnegative N is sound. |
-| Narrowing | On | CLI: `-no-narrow` disables it; `-narrow` enables it | Runs interval and residue narrowing to stabilization, potentially recovering precision at additional cost. Residue intersections do not apply the widening ceiling. Reachable-state coverage is proved in either mode. |
+| Narrowing | If widening finds a candidate | CLI: `-narrow-if-maybe`, `-narrow`, `-no-narrow` | Runs interval and residue narrowing to stabilization when selected. Residue intersections do not apply the widening ceiling. Reachable-state coverage is proved in all three modes. |
 | Residue widening limit | `32` distinct residues per modulus | CLI: `-residue-limit N` | Caps a growing component only on detected dependency cycles. Acyclic finite unions and stable components are preserved. Any nonnegative limit is sound; ceilings above 2389 have the same size effect as 2389. |
 | Cyclic residue growth delay | `2` | CLI: `-residue-delay N` | After N prior residue-growing cyclic updates at a destination, further growth widens to `RAll` when widening is active, even below the size ceiling. Any finite, nonnegative N is sound. |
 | Residue arithmetic product cap | `4096` input pairs | Source: `Scalar.capped_operation` | When the estimated residue Cartesian product exceeds the cap, return `RAll` for that component. Any nonnegative cap is sound; changing it trades enumeration work against precision. |
@@ -204,7 +204,7 @@ residue growth it tolerates.
 ceiling, including no ceiling. The solver's rank proof therefore allows its
 policy to change at each update. Soundness and stabilization do not depend on
 the accuracy of the cycle heuristic: the metadata affects precision and cost,
-while both operator choices are proved safe. Narrowing remains enabled by default.
+while both operator choices are proved safe.
 `DomainLaws.v` and `DomainClosure.v` establish the representation/order laws
 and preservation hypotheses used by those proofs.
 
@@ -222,8 +222,8 @@ valid input can return `Unknown`. There is no `InvariantRejected` constructor.
 
 ### Narrowing to stabilization
 
-Narrowing is enabled by default. `-no-narrow` disables `NarrowingWorklist.narrow`, and
-`-narrow` explicitly enables it; neither takes a numeric round argument. Standard
+By default, the analyzer runs `NarrowingWorklist.narrow` only when the widening
+result has a candidate. `-narrow` always runs it and `-no-narrow` skips it. Standard
 interval narrowing fills infinite endpoints from incoming contributions and
 keeps finite endpoints fixed; normalization may produce bottom. The operator
 also narrows interval coordinates in the sum/difference descriptors. Each residue
@@ -335,7 +335,7 @@ ran on a Linux x86-64 Intel i9-12900KF machine with about 32 GB RAM.
 The runs use 63-bit source integers, input range `[124, 260523]`, widening delay 3,
 cyclic residue size ceiling 32, cyclic residue growth delay 2, residue product cap
 4096, and bounded reduction interval width at most 256. The table shows the
-default mode with narrowing enabled. The JSON records both modes. Times are in
+runs with always narrowing. The JSON records both measured modes. Times are in
 milliseconds. Peak RSS is per process in KiB and includes the OCaml runtime.
 
 | Case | Variables / points | Solver ms | Narrowing ms | Classification ms | Peak RSS KiB | Candidates |
@@ -376,8 +376,8 @@ preservation explicitly, including a version with an acyclic `goto`. The extra
 dependency metadata uses shared map sets, and forward CFGs without `goto` skip
 tracking entirely. Worklist timing still includes policy and graph-scan overhead.
 
-Both modes report the same candidate counts on these workloads. Narrowing
-is enabled by default. `-no-narrow` selects the ascending baseline.
+Always narrowing and no narrowing report the same candidate counts on these
+workloads.
 The bounded loop recovers 100 residues after widening to `RAll`, although its
 interval already excluded the watermark before narrowing. The separate coarse-map
 regression demonstrates bound and residue recovery across more than three sweeps.

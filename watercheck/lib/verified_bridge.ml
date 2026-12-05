@@ -46,11 +46,22 @@ let residue_policy ~residue_limit ~residue_delay =
   Core.{residue_ceiling;residue_delay;track_cycles=true}
 
 let default_widen_delay = 10
+let default_narrowing_mode = Core.NarrowIfMaybe
 
-let analyze ?(widen_delay = default_widen_delay) ?(residue_limit = 32) ?(residue_delay = 2) ?(narrow = true) p =
+let analyze_with ?(widen_delay = default_widen_delay) ?(residue_limit = 32)
+    ?(residue_delay = 2) mode p =
   if widen_delay < 0 then invalid_arg "widening delay must be nonnegative";
-  Core.analyze (Z.of_int Sys.int_size) (Z.of_int widen_delay)
-    (residue_policy ~residue_limit ~residue_delay) narrow (program p)
+  Core.analyze_with (Z.of_int Sys.int_size) (Z.of_int widen_delay)
+    (residue_policy ~residue_limit ~residue_delay) mode (program p)
+
+let analyze ?widen_delay ?residue_limit ?residue_delay ?narrow p =
+  let mode =
+    match narrow with
+    | None -> default_narrowing_mode
+    | Some true -> Core.AlwaysNarrow
+    | Some false -> Core.NeverNarrow
+  in
+  analyze_with ?widen_delay ?residue_limit ?residue_delay mode p
 
 let point = function
   | Core.Normal n -> "L" ^ Z.to_string n
