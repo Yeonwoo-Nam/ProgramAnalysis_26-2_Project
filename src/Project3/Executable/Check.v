@@ -25,7 +25,7 @@ Definition included a b := p_forall (fun k v => Memory.leb (Some v) (PMap.find k
 
 (* Lemmas and theorems. *)
 
-Theorem check_invariant_sound w c entry vars i : 1<=w ->
+Theorem check_invariant_sound w c entry vars i : 0<=w ->
   check_invariant w c entry vars i=true ->
   forall p m, reachable w c entry (p,m) -> gamma (lookup_state i p) m.
 Proof.

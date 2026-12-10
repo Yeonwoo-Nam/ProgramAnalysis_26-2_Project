@@ -488,7 +488,7 @@ Proof.
   - apply IH;assumption.
 Qed.
 
-Theorem incoming_sound w c entry vars old : 1<=w -> covers_reachable w c entry old ->
+Theorem incoming_sound w c entry vars old : 0<=w -> covers_reachable w c entry old ->
   covers_reachable w c entry (incoming w c entry vars old).
 Proof.
   intros Hw Hcover p m Hreach;unfold incoming.
@@ -499,7 +499,7 @@ Proof.
     eapply fold_incoming_covers;[|exact Hbm].
     apply in_flat_map;exists q;split;[eapply step_source_in;exact H0|exact Hb].
 Qed.
-Theorem narrowing_step_sound w c entry vars old : 1<=w -> covers_reachable w c entry old ->
+Theorem narrowing_step_sound w c entry vars old : 0<=w -> covers_reachable w c entry old ->
   covers_reachable w c entry (narrowing_step w c entry vars old).
 Proof.
   intros Hw Hcover p m Hreach;apply narrow_invariant_sound;
@@ -581,7 +581,7 @@ Theorem narrow_stabilizes w c entry vars i :
   included (narrowing_step w c entry vars out) out=true.
 Proof. split;[apply narrow_loop_stabilizes|apply narrow_invariant_reductive]. Qed.
 
-Theorem narrow_sound w c entry vars i : 1<=w -> covers_reachable w c entry i ->
+Theorem narrow_sound w c entry vars i : 0<=w -> covers_reachable w c entry i ->
   covers_reachable w c entry (narrow w c entry vars i).
 Proof.
   intros Hw H;unfold narrow;apply narrow_loop_preserves;[intros;apply narrowing_step_sound;assumption|exact H].

@@ -51,7 +51,7 @@ let default_narrowing_mode = Core.NarrowIfMaybe
 let analyze_with ?(widen_delay = default_widen_delay) ?(residue_limit = 32)
     ?(residue_delay = 2) mode p =
   if widen_delay < 0 then invalid_arg "widening delay must be nonnegative";
-  Core.analyze_with (Z.of_int Sys.int_size) (Z.of_int widen_delay)
+  Core.analyze4_with (Z.of_int widen_delay)
     (residue_policy ~residue_limit ~residue_delay) mode (program p)
 
 let analyze ?widen_delay ?residue_limit ?residue_delay ?narrow p =

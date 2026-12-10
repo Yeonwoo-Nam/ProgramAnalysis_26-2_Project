@@ -46,7 +46,7 @@ Inductive step w (c : code) : point * memory -> point * memory -> Prop :=
 | StepTest p e yes no m b z : fetch p c=Some (ITest e yes no) ->
     eval w m e (Int z) -> truth b z ->
     step w c (p,m) ((if b then yes else no),m)
-| StepJump p e m z : fetch p c=Some (IJump e) -> eval w m e (Int z) ->
+| StepJump p e m z : fetch p c=Some (IJump e) -> eval w m e (Int z) -> jump_allowed c e z ->
     step w c (p,m) (dispatch c z,m).
 
 Inductive reachable w c entry : point * memory -> Prop :=

@@ -60,9 +60,29 @@ Fixpoint expression_thresholds e := match e with
 | Binary _ a b => expression_thresholds a ++ expression_thresholds b
 | _ => [] end.
 
+Definition interval_endpoints i := match i with
+| IEmpty => []
+| IRange l u =>
+    (match l with Some z => [z] | None => [] end) ++
+    (match u with Some z => [z] | None => [] end)
+end.
+
+Definition scaled_thresholds e := match e with
+| Binary op (Binary Mul k (Var _)) r =>
+    match signed_literal k,signed_literal r with
+    | Some c,Some z =>
+        interval_endpoints (inverse_scale c (projection op true (iconst z))) ++
+        interval_endpoints (inverse_scale c (projection op false (iconst z)))
+    | _,_ => []
+    end
+| _ => []
+end.
+
 Definition thresholds w (c : code) := nodup Z.eq_dec
-  ([-half w;half w-1;0;122;123;124] ++ flat_map (fun binding =>
-    match snd binding with ISet _ e _ | IWrite _ e _ | ITest e _ _ | IJump e => expression_thresholds e
+  ((if exact_integers w then [] else [-half w;half w-1]) ++ [0;122;123;124] ++
+    flat_map (fun binding => match snd binding with
+    | ITest e _ _ => (if exact_integers w then scaled_thresholds e else []) ++ expression_thresholds e
+    | ISet _ e _ | IWrite _ e _ | IJump e => expression_thresholds e
     | _ => [] end) c).
 
 (* Explicit instruction targets are included as well, so the iteration is
@@ -118,9 +138,8 @@ Definition contribute ts (vars : list string) (ps : PMap.t unit) (delay : N) cfg
     (if track_cycles cfg then PMap.add (point_key p)
       (extend_ancestry (ancestors_at s p) (PMap.add (point_key source) tt (ancestors_at s source))) (ancestry s)
       else ancestry s)
-    (if track_cycles cfg then PMap.add (point_key p)
-      (if cyclic_contribution s source p && has_residue_growth old a
-       then N.succ(count_at(residue_growths s)p) else count_at(residue_growths s)p) (residue_growths s)
+    (if track_cycles cfg && cyclic_contribution s source p && has_residue_growth old a
+      then PMap.add (point_key p) (N.succ(count_at(residue_growths s)p)) (residue_growths s)
       else residue_growths s)
   else s
   end.
@@ -344,7 +363,8 @@ Next Obligation. apply valid_work_order_wf. Qed.
 End Iteration.
 
 Definition solve w c delay cfg vars (Hcode : code_scoped c vars) s (Hs : work_valid vars s) : work :=
-  let cfg:=ResiduePolicy (residue_ceiling cfg) (residue_delay cfg) (track_cycles cfg && possible_cycles c) in
+  let cfg:=ResiduePolicy (residue_ceiling cfg) (residue_delay cfg)
+    (track_cycles cfg && possible_cycles c) in
   proj1_sig (solve_loop w (thresholds w c) (solver_points c) delay cfg Hcode (exist _ s Hs)).
 
 Definition start entry vars := Work (put (PMap.empty abstract_memory) entry (initial vars))

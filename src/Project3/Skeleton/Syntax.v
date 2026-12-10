@@ -50,13 +50,20 @@ Fixpoint labels c := label c :: match c with
 
 Definition half (w : Z) := 2 ^ (w-1).
 
-Definition word (w z : Z) := -half w <= z < half w.
+(* Width zero selects mathematical integers. Positive widths retain the
+   original machine-integer semantics. *)
+Definition exact_width : Z := 0.
 
-Definition wordb w z := Z.leb (-half w) z && Z.ltb z (half w).
+Definition exact_integers w := Z.eqb w exact_width.
 
-Definition wrap w z := (z + half w) mod (2 * half w) - half w.
+Definition word (w z : Z) := w = exact_width \/ -half w <= z < half w.
 
-Definition supported_width w := Z.eqb w 31 || Z.eqb w 63.
+Definition wordb w z := exact_integers w || (Z.leb (-half w) z && Z.ltb z (half w)).
+
+Definition wrap w z :=
+  if exact_integers w then z else (z + half w) mod (2 * half w) - half w.
+
+Definition supported_width w := exact_integers w || (Z.eqb w 31 || Z.eqb w 63).
 
 Fixpoint valid_expr w e := match e with
 | Lit z => wordb w z | Var _ | Addr _ | Deref _ | Input => true
@@ -78,16 +85,24 @@ Lemma half_positive w : 1 <= w -> 0 < half w.
 Proof. intro H. unfold half. apply Z.pow_pos_nonneg; lia. Qed.
 
 Lemma wordb_spec w z : wordb w z=true <-> word w z.
-Proof. unfold wordb,word. rewrite Bool.andb_true_iff,Z.leb_le,Z.ltb_lt. tauto. Qed.
-
-Lemma wrap_word w z : 1 <= w -> word w (wrap w z).
 Proof.
-  intro H. pose proof (half_positive H) as Hp.
+  unfold wordb,word,exact_integers.
+  rewrite Bool.orb_true_iff,Bool.andb_true_iff,Z.eqb_eq,Z.leb_le,Z.ltb_lt. tauto.
+Qed.
+
+Lemma wrap_word w z : 0 <= w -> word w (wrap w z).
+Proof.
+  intro H. unfold wrap,word,exact_integers.
+  destruct (Z.eqb_spec w exact_width); [now left|right].
+  unfold exact_width in *. assert (Hw:1<=w) by lia.
+  pose proof (half_positive Hw) as Hp.
   pose proof (Z.mod_pos_bound (z+half w) (2*half w) ltac:(lia)).
-  unfold word,wrap. lia.
+  lia.
 Qed.
 
 Lemma wrap_small w z : word w z -> wrap w z=z.
 Proof.
-  unfold word,wrap. intros H. rewrite Z.mod_small by lia. lia.
+  unfold word,wrap,exact_integers.
+  destruct (Z.eqb_spec w exact_width); [reflexivity|].
+  intros [H|H]; [contradiction|]. rewrite Z.mod_small by lia. lia.
 Qed.

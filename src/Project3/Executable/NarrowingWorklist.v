@@ -165,7 +165,10 @@ Qed.
 Definition put_key (i : invariant) k (a : state) := match a with
 | Some a => PMap.add k a i | None => PMap.remove k i end.
 Definition update_point i k fresh := put_key i k (narrow_state (PMap.find k i) fresh).
-Definition queue_keys xs todo := nodup key_eq_dec (todo++xs).
+Fixpoint queue_keys xs todo := match xs with
+| [] => todo
+| k::ks => queue_keys ks (if in_dec key_eq_dec k todo then todo else k::todo)
+end.
 Record narrowing_work := NarrowingWork { narrowed : invariant; narrow_waiting : list(Z*Z) }.
 Definition narrowing_process w c entry vars g k todo i :=
   let fresh:=incoming_at w c entry vars g k i in
@@ -243,7 +246,7 @@ Proof.
   apply included_spec;intro q;rewrite find_update_point;destruct(key_eq_dec k q) as [<-|Hne];
     [apply narrow_state_reductive|apply state_leb_refl].
 Qed.
-Lemma update_point_sound w c entry vars i k : 1<=w -> covers_reachable w c entry i ->
+Lemma update_point_sound w c entry vars i k : 0<=w -> covers_reachable w c entry i ->
   covers_reachable w c entry (update_point i k (incoming_at w c entry vars (dependency_graph c) k i)).
 Proof.
   intros Hw Hcover p m Hr;unfold lookup_state;rewrite find_update_point.
@@ -256,7 +259,10 @@ Proof.
   eapply narrow_memory_sound;eassumption.
 Qed.
 Lemma queue_keys_spec xs todo k : In k (queue_keys xs todo) <-> In k todo \/ In k xs.
-Proof. unfold queue_keys;rewrite nodup_In,in_app_iff;reflexivity. Qed.
+Proof.
+  revert todo. induction xs as [|q qs IH]; intro todo; cbn [queue_keys In]; [tauto|].
+  rewrite IH. destruct (in_dec key_eq_dec q todo); cbn [In]; intuition congruence.
+Qed.
 Lemma narrow_residue_set_idempotent modulus old fresh :
   RS.rleb (narrow_residue_set modulus old fresh)
     (narrow_residue_set modulus (narrow_residue_set modulus old fresh) fresh)=true.
@@ -514,7 +520,7 @@ Proof.
   specialize(Hsettled k ltac:(rewrite Hempty;cbn;tauto)).
   unfold locally_stable in Hsettled;rewrite narrow_unchanged_spec,incoming_at_exact in Hsettled;exact Hsettled.
 Qed.
-Theorem narrow_sound w c entry vars i : 1<=w -> covers_reachable w c entry i ->
+Theorem narrow_sound w c entry vars i : 0<=w -> covers_reachable w c entry i ->
   covers_reachable w c entry (narrow w c entry vars i).
 Proof.
   intros Hw Hi;unfold narrow;apply(@narrow_work_loop_preserves w c entry vars (dependency_graph c) _ _ _ _

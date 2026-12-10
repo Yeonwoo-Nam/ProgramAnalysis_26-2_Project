@@ -59,7 +59,7 @@ Proof.
   intros _ Ha Hb. inversion Ha; inversion Hb; subst. congruence.
 Qed.
 
-Lemma binary_alias_sound w m op e f a b x y : 1<=w ->
+Lemma binary_alias_sound w m op e f a b x y : 0<=w ->
   eval w m e (Int x) -> eval w m f (Int y) -> contains a x -> contains b y ->
   contains (binary_alias w op e f a b) (binary w op x y).
 Proof.
@@ -72,11 +72,12 @@ Proof.
     apply wrapped_sound; [exact Hw|]. apply Scalar.mul_sound; [apply vconst_sound|exact Hx].
   - replace (x-x) with 0 by ring. rewrite wrap_small.
     + apply vconst_sound.
-    + unfold word. pose proof (half_positive Hw). lia.
+    + unfold word,exact_width. destruct (Z.eq_dec w 0); [now left|right].
+      pose proof (half_positive (w:=w) ltac:(lia)). lia.
   - exact (@binary_num_sound w Syntax.Mul a b x x Hw Hx Hy).
 Qed.
 
-Theorem evaluate_sound w a m e v : 1<=w -> cells_mem a m -> eval w m e v ->
+Theorem evaluate_sound w a m e v : 0<=w -> cells_mem a m -> eval w m e v ->
   cell_mem (evaluate w a e) (Some v).
 Proof.
   intros Hw Hm He. induction He; cbn [evaluate cell_mem integer numbers].

@@ -17,7 +17,7 @@ let checked ?(narrow=false) ?widen_delay ?(residue_limit=32) ?(residue_delay=2) 
   | C.Checked (i, _, _, _) -> i
   | Unknown -> failwith (B.reason ())
 let entry p = C.Normal (z p.Syntax.Cmd.lbl)
-let validates p i = C.check_invariant width (C.compile (B.program p) C.End)
+let validates p i = C.check_invariant C.exact_width (C.compile4 (B.program p) C.End)
     (entry p) (C.variables (B.program p)) i
 let numeric lo hi = C.restrict (C.word_top width) (C.IRange (Some (z lo), Some (z hi)))
 let memory bindings = C.{env = List.fold_left (fun m (x,v) -> SMap.add x v m) SMap.empty bindings;
@@ -46,7 +46,7 @@ let covers vars a mem =
 let trace_test source inputs =
   let p = parse source in
   let cp = B.program p in
-  let execution = C.execute (B.natural 1000) width (C.compile cp C.End)
+  let execution = C.execute (B.natural 1000) C.exact_width (C.compile cp C.End)
       (entry p, fun _ -> None) (List.map z inputs) in
   List.iter (fun narrow ->
     let i = checked ~narrow p in
@@ -85,6 +85,11 @@ let unit_tests () =
                           vs=(word_top width).vs} in
   let upto n = List.init n Fun.id in
   let size = function C.RS.RAll -> None | C.RS.RSet xs -> Some(List.length xs) in
+  let left = C.RS.RSet (List.map (fun n -> z (200+n)) (upto 65)) in
+  let right = List.map (fun n -> z (500+n)) (upto 65) in
+  let may_sum rs = C.sum_residue_possible (z 2389) (z 123) left (C.RS.RSet rs) in
+  ensure "direct P2 check rejects above the residue product cap" (not (may_sum right));
+  ensure "direct P2 check retains a complementary residue" (may_sum (z 2312::right));
   let a = residues (upto 32) (upto 32) in
   let same = C.widen_with (Some(B.natural 32)) [] a (residues (List.rev(upto 32)) (upto 32 @ upto 32)) in
   ensure "residue widening keeps exactly 32 distinct residues"
@@ -308,6 +313,8 @@ let unit_tests () =
     "repeat (repeat x:=1 while 0) while 0",[];
     "x:=readInt; goto x-125",[124];
     "x:=readInt; goto x",[999];
+    "r:=7; goto r; repeat x:=123 while 0",[];
+    "r:=-1; goto r; x:=123",[];
     "x:=readInt; goto x-124",[125];
     "x:=y",[];
     "p:=1; *p:=123",[];

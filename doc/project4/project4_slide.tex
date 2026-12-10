@@ -1,0 +1,335 @@
+% Build: latexmk -cd -pdf doc/project4/project4_slide.tex
+\documentclass[aspectratio=169,11pt]{beamer}
+\usepackage[utf8]{inputenc}
+\usepackage{kotex}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs,array}
+
+\definecolor{Navy}{HTML}{19354A}
+\definecolor{Teal}{HTML}{087F8C}
+\definecolor{Pale}{HTML}{EFF6F7}
+\setbeamercolor{normal text}{fg=Navy,bg=white}
+\setbeamercolor{structure}{fg=Teal}
+\setbeamercolor{frametitle}{fg=white,bg=Navy}
+\setbeamercolor{title}{fg=Navy}
+\setbeamercolor{block title}{fg=white,bg=Teal}
+\setbeamercolor{block body}{fg=Navy,bg=Pale}
+\setbeamercolor{footline}{fg=Navy,bg=white}
+\setbeamerfont{title}{size=\LARGE,series=\bfseries}
+\setbeamerfont{frametitle}{size=\large,series=\bfseries}
+\setbeamersize{text margin left=8mm,text margin right=8mm}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}{%
+  \leavevmode\hbox{%
+    \begin{beamercolorbox}[wd=.88\paperwidth,ht=2.8ex,dp=1.3ex,leftskip=8mm]{footline}%
+      \scriptsize Project 4\quad\textcolor{Teal}{\insertsectionhead}
+    \end{beamercolorbox}%
+    \begin{beamercolorbox}[wd=.12\paperwidth,ht=2.8ex,dp=1.3ex,rightskip=8mm plus1fil]{footline}%
+      \hfill\scriptsize\insertframenumber/\inserttotalframenumber
+    \end{beamercolorbox}}}
+
+\newcommand{\opname}[1]{\texttt{#1}}
+
+\title{프로그램분석 26F Project 4}
+\subtitle{워터첵 분석기의 변경 사항과 Project 3 비교}
+\author{남연우 (Yeonwoo Nam)}
+\institute{2024-21504}
+\date{}
+
+\begin{document}
+
+\begin{frame}
+  \titlepage
+\end{frame}
+
+\section{과제 명세와 분석기 변경}
+
+% \begin{frame}{변수 수 제한과 쌍 관계 갱신}
+% \small
+% \begin{block}{과제 명세}
+%   한 프로그램에 등장하는 변수는 최대 49개다.
+% \end{block}
+% \begin{block}{분석기 변경}
+%   Project 3는 대입할 때 전체 쌍 맵을 순회했다.
+%   Project 4는 대입 변수 \(x\)가 들어간 키 \((x,y)\), \((y,x)\)만
+%   열거해 기존 관계를 갱신한다. 변수 49개라면 전체 \(49^2=2{,}401\)개
+%   키 중 서로 다른 갱신 대상은 최대 \(2\cdot49-1=97\)개다.
+%   맵은 자기 쌍과 양쪽 순서를 저장하며 변수 수 제한은 과제 입력에 맡긴다.
+% \end{block}
+% \end{frame}
+
+\begin{frame}{반복 조건의 형태와 widening 임계값}
+\small
+\begin{block}{과제 명세}
+  반복 조건은 \(c x\mathbin{\diamond}e\) 꼴이다.
+  \(c\)는 상수이며, \(e\)에 등장하는 변수는 반복 중 대입되지 않는다.
+\end{block}
+\begin{block}{분석기 변경}
+  Project 3는 소스에 나타난 상수에서 임계값을 모았다.
+  Project 4는 \(c x\mathbin{\diamond}k\) 꼴의 조건에서 우변도 정수 상수일 때
+  참·거짓 양쪽 분기의 경계를 \(x\)의 단위로 환산해 공통 임계값에 더한다.
+  \(2x<1000\)이면 반복 간선은 \(x\le499\), 종료 간선은 \(x\ge500\)이므로
+  \(499\)와 \(500\)을 추가한다.
+  일반 우변은 조건을 검사할 때마다 계산한다.
+\end{block}
+\end{frame}
+
+\begin{frame}{변수 \opname{goto}의 유한 목적지}
+\small
+\begin{block}{과제 명세}
+  \opname{goto}의 목적지는 정수 상수이거나 정수 상수만 대입되는 변수 \opname{r}이다.
+  그 변수의 주소 \opname{\&r}는 사용하지 않는다.
+\end{block}
+\begin{block}{분석기 변경}
+  Project 3는 변수 점프에서 모든 지점을 열거하고 계산 값에 따라 filter를 씌웠다. Project 4는 CFG를 만들 때
+  \opname{r}에 대입되는 상수를 모아 일반·ghost 레이블 또는
+  \opname{End}에 연결한다. 레이블 간선에서 그 값으로 상태를 좁히고
+  \opname{End} 간선에는 상태를 그대로 전파한다.
+\end{block}
+\end{frame}
+
+% \begin{frame}{읽기 전 대입과 미정의 셀}
+% \small
+% \begin{block}{과제 명세}
+%   모든 변수는 읽기 전에 대입된다.
+% \end{block}
+% \begin{block}{기존 분석기의 읽기 전이}
+%   Project 3부터 빈 메모리에서 시작해 각 셀의 미정의 가능성을 추적한다.
+%   값을 읽을 때는 셀에 있는 정수와 주소만 전달한다. 예를 들어
+%   \opname{x := y}에서 \opname{y}가 확실히 미정의면 성공한 대입 상태가 없다.
+%   Project 4는 이 읽기 전이를 사용하며, 읽기 전 대입의 보장은 과제 입력에 맡긴다.
+% \end{block}
+% \end{frame}
+
+\begin{frame}{수학적 정수와 합·차 관계}
+\small
+\begin{block}{과제 명세}
+  정수 연산은 over/underflow 없는 수학적 정수 \(\mathbb Z\)를 따른다.
+  % \opname{readInt}는 Project 3와 같이 매번 독립적으로 \([124,260523]\)에서
+  % 값을 선택한다.
+\end{block}
+\begin{block}{분석기 변경}
+  Project 3의 63비트 산술을 없애고 무한 구간을 허용한다.
+  over/underflow 가능성때문에 top으로 가는 일이 없다.
+\end{block}
+\end{frame}
+
+% \section{분석기 개선과 검증}
+
+% \begin{frame}{곱셈 역상의 정밀도와 쌍 갱신 비용}
+% \small
+% \begin{block}{곱셈 역상의 하한 올림}
+%   오버플로가 없고 \(c>0\)이면 정수 \(x\)에 대해 다음이 성립한다.
+%   \[
+%     \ell \le c x \le u
+%     \quad\Longleftrightarrow\quad
+%     \lceil\ell/c\rceil \le x \le \lfloor u/c\rfloor .
+%   \]
+%   Project 3의 하한 내림은 여분의 정수를 남겼다.
+%   Project 4는 일반 곱셈의 역방향 전이에서 하한을 올림한다.
+%   \(c<0\)이면 구간을 부호 반전하고, \(c=0\)이면 분기 가능성을
+%   확인한 뒤 \(x\)에는 정수 요구만 적용한다.
+% \end{block}
+% \begin{block}{대입 변수가 포함된 순서쌍만 갱신}
+%   Project 3는 대입할 때 전체 쌍 맵을 순회했다. Project 4는 대입 변수 \(x\)가
+%   포함된 키 \((x,y)\), \((y,x)\)만 열거해 갱신한다.
+%   변수 \(n\)개의 전체 \(n^2\)개 키 중 서로 다른 갱신 대상은 최대 \(2n-1\)개다.
+% \end{block}
+% \end{frame}
+
+% \begin{frame}{P2 후보 검사와 작업 목록}
+% \small
+% \begin{block}{P2의 합에 필요한 나머지를 직접 검사}
+%   Project 3는 저장된 합을 확인한 뒤 가능한 나머지 합을 만들었다.
+%   Project 4는 저장된 합을 확인하고 \(m=109,2389\) 각각에 대해
+%   나머지 목록에서 \(r\)과 \((123-r)\bmod m\)을 찾는다.
+%   이전 덧셈의 크기 제한을 넘는 집합에서도 불가능한 합을 걸러 낼 수 있다.
+% \end{block}
+% \begin{block}{순환 탐지와 narrowing}
+%   두 버전은 의존 이력으로 순환을 탐지한다.
+%   Narrowing은 전체 대기 목록에서 중복을 제거하던 방식에서,
+%   새 후속 지점이 대기 중인지 확인해 없는 지점만 앞에 넣는 방식으로 바뀌었다.
+% \end{block}
+% \end{frame}
+
+% \begin{frame}{채점 인터페이스와 OCaml 추출}
+% \small
+% \begin{block}{과제 명세}
+%   채점기는 실행 파일의 진입점과 파서 관련 파일을 배포본으로 교체한다.
+%   \opname{Analyzer.analysis}와 \opname{Analyzer.watermarks}의 이름과 타입을
+%   배포본과 동일하게 유지해야 한다.
+% \end{block}
+% \begin{block}{분석기 변경}
+%   기존 \opname{Analyzer.analysis} 경로에서 새로 추출한 \opname{analyze4\_with}를 호출한다.
+%   \opname{Analyzer.watermarks}는 P1 변수와 P2 쌍의 두 변수를 채점기가
+%   요구하는 레이블과 변수의 목록으로 반환한다.
+% \end{block}
+% \end{frame}
+
+% \begin{frame}{Rocq 건전성 증명과 회귀 검사}
+% \small
+% \begin{block}{위치별 건전성과 워터마크 부재}
+%   목적지 표를 만든 점프 변수의 주소 제한 아래 \opname{Checked} 결과가 도달 가능한 모든
+%   P1 변수와 P2 쌍을 해당 위치의 후보로 포함함을 증명했다.
+%   빈 후보 목록은 두 술어의 부재를 보장한다.
+%   주소 가정과 증명 항은 OCaml 추출 과정에서 지워진다.
+% \end{block}
+% \begin{block}{회귀 검사}
+%   큰 중간 정수, 반복 종료 하한, ghost·\opname{End} 점프, P2 나머지 검사에
+%   회귀 검사를 추가했다. Rocq 가정 점검 및 커널 검사, OCaml 코어 검사,
+%   통합·차등 검사 531건을 통과했다.
+% \end{block}
+% \end{frame}
+
+\section{실행 시간과 오탐 비교}
+
+\begin{frame}{완료된 28개 예제의 실행 시간}
+\small
+\begin{center}
+\begin{tabular}{@{}l l r@{}}
+Project 3 & \textcolor{Navy}{\rule{6.8cm}{1.1ex}} & \(112.64\)초\\[3pt]
+Project 4 & \textcolor{Teal}{\rule{3.96cm}{1.1ex}} & \(65.60\)초\\
+\end{tabular}
+\par\smallskip
+\textbf{두 버전이 완료한 28개 예제의 실행 시간 합계}
+\end{center}
+\medskip
+\centering
+\begin{tabular}{@{}lrr@{}}
+\toprule
+\textbf{주요 예제} & \textbf{Project 3 (초)} & \textbf{Project 4 (초)}\\
+\midrule
+\opname{no-watermark/09.d} & 0.800 & 0.265\\
+\opname{no-watermark/12.d} & 7.435 & 5.710\\
+\opname{no-watermark/17.d} & 6.031 & 5.753\\
+\opname{no-watermark/19.d} & 91.300 & 47.580\\
+\opname{watermark/12.d} & \(>600\) & \(>600\)\\
+\opname{watermark/13.d} & 2.905 & 2.842\\
+\bottomrule
+\end{tabular}
+\par\smallskip
+{\footnotesize 
+예제당 최초 제한은 30초이며 시간 초과 시 600초 한도로 한 번 재시도했다.\\
+최초 제한 안에 완료한 예제는 3회 측정의 중앙값을 사용했다.
+% \opname{watermark/12.d}는 두 버전 모두 시간 초과로 합계에서 제외했다.
+\par}
+\end{frame}
+
+\begin{frame}{프로그램 지점별 술어 후보 오탐}
+\small
+\centering
+\begin{tabular}{@{}lrr@{}}
+\toprule
+\textbf{예제} & \textbf{Project 3} & \textbf{Project 4}\\
+\midrule
+\opname{no-watermark/13.d} & 16 & 15\\
+\opname{no-watermark/14.d} & 14 & 14\\
+\opname{no-watermark/15.d} & 95 & 0\\
+\opname{no-watermark/19.d} & 6{,}492 & 2{,}239\\
+\opname{watermark/08.d} & 5 & 0\\
+\opname{watermark/10.d} & 12 & 12\\
+\opname{watermark/13.d} & 2{,}476 & 1{,}761\\
+\midrule
+\textbf{완료 28개 합계} & \textbf{9{,}110} & \textbf{4{,}041}\\
+\bottomrule
+\end{tabular}
+\par\smallskip
+{\footnotesize 오탐은 프로그램 지점과 술어 후보의 쌍을 센다.\\
+\opname{watermark/12.d}는 두 버전 모두 시간 초과로 합계에서 빠졌다.\par}
+\end{frame}
+
+% \begin{frame}{변경 효과를 확인한 별도 예제}
+% \small
+% \begin{block}{유한 점프 목적지}
+%   \opname{r := 999999}와 \opname{goto r} 뒤에 도달할 수 없는 대입 5{,}000개를 뒀다.
+%   두 버전 모두 후보 없이 종료했고, 실행 시간 중앙값은 \(0.555\)초에서 \(0.039\)초로 줄었다.
+% \end{block}
+% \begin{block}{올림을 적용한 반복 종료 하한}
+%   \(x=124\)로 시작해 \opname{repeat}에서 \(x\)를 1씩 증가시키고
+%   \(2x<251\)인 동안 반복한다. 실제로는 \(x=126\)에서 종료하므로
+%   \opname{y := x - 2}의 결과는 124다.
+%   Project 3의 종료 구간에는 \(x=125\)도 들어가 \opname{(end, y)}가 나왔다.
+%   Project 4에서는 종료 하한이 126이어서 이 오탐이 사라졌다.
+% \end{block}
+% \end{frame}
+
+% \begin{frame}{시간 제한과 600초 재시도}
+% \small
+% \centering
+% \begin{tabular}{@{}lrr@{}}
+% \toprule
+% \textbf{예제} & \textbf{Project 3} & \textbf{Project 4}\\
+% \midrule
+% \opname{no-watermark/19.d} & 91.300초, 745 MiB & 47.580초, 612 MiB\\
+% \opname{watermark/12.d} & 600초 초과, 6.38 GiB & 600초 초과, 5.37 GiB\\
+% \bottomrule
+% \end{tabular}
+% \par\medskip
+% \raggedright
+% 두 예제는 최초 30초 실행에서 시간 초과했다. 표의 메모리는 재시도의 최대 RSS다.
+% \opname{watermark/12.d}는 반복 조건 1{,}018개와 상수 목적지 점프 485개가 있다.
+% 두 버전 모두 이 예제의 후보 목록을 출력하기 전에 시간 제한에 도달했다.
+% \medskip
+
+% 두 버전은 채점용 파일로 교체한 뒤 release 모드로 빌드했다.
+% 측정 환경은 OCaml 5.2.0과 Dune 3.21.0이며 채점 명세는 OCaml 5.3.0이다.
+% Project 4의 \opname{watermark/12.d} 장기 실행은 의존 이력 설정으로 측정한 결과다.
+% \end{frame}
+
+\renewcommand{\appendixname}{부록}
+\appendix
+\section{예제별 실행 시간}
+
+\begin{frame}{워터마크가 없는 예제의 실행 시간 (초)}
+\scriptsize
+\centering
+\begin{tabular}{@{}lrr@{}}
+\toprule
+\textbf{\opname{no-watermark/}} & \textbf{P3} & \textbf{P4}\\
+\midrule
+\opname{01.d} & 0.0023 & 0.003\\
+\opname{02.d} & 0.0027 & 0.003\\
+\opname{03.d} & 0.0022 & 0.002\\
+\opname{04.d} & 0.0021 & 0.003\\
+\opname{05.d} & 0.0045 & 0.004\\
+\opname{06.d} & 0.0022 & 0.003\\
+\opname{07.d} & 0.0099 & 0.009\\
+\opname{08.d} & 0.0052 & 0.004\\
+\opname{09.d} & 0.8000 & 0.265\\
+\opname{10.d} & 3.0137 & 2.892\\
+\opname{11.d} & 0.0274 & 0.022\\
+\opname{12.d} & 7.4352 & 5.710\\
+\opname{13.d} & 0.008 & 0.004\\
+\opname{14.d} & 0.010 & 0.006\\
+\opname{15.d} & 0.161 & 0.131\\
+\opname{17.d} & 6.031 & 5.753\\
+\opname{19.d} (재시도) & 91.300 & 47.580\\
+\bottomrule
+\end{tabular}
+\end{frame}
+
+\begin{frame}{워터마크가 있는 예제의 실행 시간 (초)}
+\small
+\centering
+\begin{tabular}{@{}lrr@{}}
+\toprule
+\textbf{\opname{watermark/}} & \textbf{P3} & \textbf{P4}\\
+\midrule
+\opname{01.d} & 0.0040 & 0.003\\
+\opname{02.d} & 0.0026 & 0.003\\
+\opname{03.d} & 0.0032 & 0.003\\
+\opname{04.d} & 0.0038 & 0.002\\
+\opname{06.d} & 0.0051 & 0.003\\
+\opname{07.d} & 0.0034 & 0.003\\
+\opname{08.d} & 0.0093 & 0.005\\
+\opname{09.d} & 0.0158 & 0.012\\
+\opname{10.d} & 0.8215 & 0.293\\
+\opname{11.d} & 0.0441 & 0.035\\
+\opname{12.d} (재시도) & 600초 초과 & 600초 초과\\
+\opname{13.d} & 2.905 & 2.842\\
+\bottomrule
+\end{tabular}
+\end{frame}
+
+\end{document}

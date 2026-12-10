@@ -7,7 +7,7 @@ Open Scope Z_scope.
 
 Definition divide_interval k i := match i with
 | IEmpty => IEmpty
-| IRange l u => IRange (option_map (fun z => z/k) l) (option_map (fun z => z/k) u) end.
+| IRange l u => IRange (option_map (fun z => -((-z)/k)) l) (option_map (fun z => z/k) u) end.
 
 Definition inverse_scale k i := if Z.ltb 0 k then divide_interval k i else
   if Z.ltb k 0 then divide_interval (-k) (ineg i) else itop.
@@ -65,8 +65,9 @@ Lemma divide_interval_sound k z i : 0<k -> imem i (k*z) -> imem (divide_interval
 Proof.
   intros Hk Hi. destruct i as [|[l|] [u|]];cbn [divide_interval imem option_map] in *;try contradiction;
     split;try exact I.
-  all: try (assert (H:l/k <= (k*z)/k) by (apply Z.div_le_mono;lia);
-    replace (k*z) with (z*k) in H by ring;rewrite Z.div_mul in H by lia;exact H).
+  all: try (assert (H:(- (k*z))/k <= (-l)/k) by (apply Z.div_le_mono;lia);
+    replace (- (k*z)) with ((-z)*k) in H by ring;
+    rewrite Z.div_mul in H by lia;lia).
   all: assert (H:(k*z)/k <= u/k) by (apply Z.div_le_mono;lia);
     replace (k*z) with (z*k) in H by ring;rewrite Z.div_mul in H by lia;exact H.
 Qed.
@@ -101,7 +102,7 @@ Qed.
 Lemma safe_numeric_sound w n z : safe_numeric w n=true -> contains n z -> word w z.
 Proof. intros H [_ [Hi _]]. apply word_interval_spec. eapply ileb_sound;[exact H|exact Hi]. Qed.
 
-Theorem backward_sound w e : 1<=w -> forall a m z j, represents a m -> eval w m e (Int z) ->
+Theorem backward_sound w e : 0<=w -> forall a m z j, represents a m -> eval w m e (Int z) ->
   imem j z -> represents (backward w e j a) m.
 Proof.
   intro Hw. induction e;intros a m z j Ha He Hj;cbn [backward];try exact Ha.
@@ -147,7 +148,7 @@ Proof.
         eapply IHe1;[exact Ha|eassumption|]. apply inverse_scale_sound. rewrite Z.mul_comm;exact Hj.
 Qed.
 
-Lemma backward_guard_sound w e b a m z : 1<=w -> represents a m -> eval w m e (Int z) -> truth b z ->
+Lemma backward_guard_sound w e b a m z : 0<=w -> represents a m -> eval w m e (Int z) -> truth b z ->
   represents (backward_guard w e b a) m.
 Proof.
   intros Hw Ha He Ht. destruct e;cbn [backward_guard];try exact Ha.
@@ -171,7 +172,7 @@ Proof.
   intro Hr. eapply (@Memory.leb_sound (Some refined) (Some a));[exact H|exact Hr].
 Qed.
 
-Theorem filter_sound w e b a m z : 1<=w -> gamma a m -> eval w m e (Int z) -> truth b z ->
+Theorem filter_sound w e b a m z : 0<=w -> gamma a m -> eval w m e (Int z) -> truth b z ->
   gamma (filter w e b a) m.
 Proof.
   intros Hw Ha He Ht. destruct a as [a|];[|contradiction].

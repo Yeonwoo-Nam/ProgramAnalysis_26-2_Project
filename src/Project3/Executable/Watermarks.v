@@ -13,9 +13,20 @@ Definition interval_mod i := match i with
 
 Definition possible_p1 a := negb (Scalar.emptyb a) && rmemb (vr a) 123 && interval_mod (fi(vs a)).
 
+Definition sum_residue_possible modulus wanted a b :=
+  match a,b with
+  | RS.RAll,RS.RAll => true
+  | RS.RSet xs,RS.RAll | RS.RAll,RS.RSet xs =>
+      match xs with [] => false | _ => true end
+  | RS.RSet xs,RS.RSet ys =>
+      existsb (fun r => RS.rmemb modulus (RS.RSet ys) (wanted-r)) xs
+  end.
+
 Definition possible_p2 a x cx y cy :=
+  let rx := vr (numbers cx) in let ry := vr (numbers cy) in
   smemb (sum_info (get_pair (relational a) x y)) 123 &&
-  rmemb (vr (Scalar.add (numbers cx) (numbers cy))) 123.
+  sum_residue_possible modulus_left 123 (rleft rx) (rleft ry) &&
+  sum_residue_possible modulus_right 123 (rright rx) (rright ry).
 
 Inductive candidate := P1At (p : point) (x : string) | P2At (p : point) (x y : string).
 
@@ -109,9 +120,22 @@ Lemma possible_p2_sound a m x y u v cx cy : represents a m ->
   m x=Some (Int u) -> m y=Some (Int v) -> contains (numbers cx) u -> contains (numbers cy) v ->
   u+v=123 -> possible_p2 a x cx y cy=true.
 Proof.
-  intros Ha Hx Hy Hu Hv Hsum. apply Bool.andb_true_iff;split.
+  assert (Hres:forall modulus a b u v, 0<modulus ->
+    RS.rmem modulus a u -> RS.rmem modulus b v -> sum_residue_possible modulus (u+v) a b=true).
+  { intros modulus [|xs] [|ys] j k Hmod Hj Hk; cbn [sum_residue_possible RS.rmem] in *.
+    - reflexivity.
+    - now destruct ys.
+    - now destruct xs.
+    - apply existsb_exists. exists (j mod modulus). split; [exact Hj|].
+      apply RS.rmemb_spec. cbn [RS.rmem].
+      replace (j+k-j mod modulus) with (k+(j/modulus)*modulus)
+        by (pose proof (Z.div_mod j modulus ltac:(lia)); lia).
+      rewrite Z.mod_add by lia. exact Hk. }
+  intros Ha Hx Hy [[Hul Hur] _] [[Hvl Hvr] _] Hsum.
+  unfold possible_p2. rewrite !Bool.andb_true_iff. split; [split|].
   - apply smemb_spec. rewrite <-Hsum. exact (proj1 (proj2 Ha x y u v Hx Hy)).
-  - apply rmemb_spec. rewrite <-Hsum. exact (proj1 (Scalar.add_sound Hu Hv)).
+  - rewrite <-Hsum. apply Hres; [apply modulus_left_positive|exact Hul|exact Hvl].
+  - rewrite <-Hsum. apply Hres; [apply modulus_right_positive|exact Hur|exact Hvr].
 Qed.
 
 Lemma s_find_elements {A} (m : SMap.t A) x v : SMap.find x m=Some v -> In (x,v) (SMap.elements m).
@@ -131,13 +155,19 @@ Proof.
 Qed.
 Arguments integer_binding {a m x z} _ _.
 
+Lemma memory_p1_at p a m x z : represents a m -> m x=Some (Int z) ->
+  z mod 260401=123 -> In (P1At p x) (memory_candidates p a).
+Proof.
+  intros Ha Hx Hz. destruct (integer_binding Ha Hx) as [cx [Hcx Hn]].
+  unfold memory_candidates. apply in_or_app;left.
+  apply in_flat_map. exists (x,cx);split;[exact Hcx|]. cbn.
+  rewrite (possible_p1_sound Hn Hz). left;reflexivity.
+Qed.
+
 Lemma memory_p1_candidate p a m : represents a m -> P1 m ->
   exists mark, In mark (memory_candidates p a).
 Proof.
-  intros Ha [x [z [Hx Hz]]]. destruct (integer_binding Ha Hx) as [cx [Hcx Hn]].
-  exists (P1At p x). unfold memory_candidates. apply in_or_app;left.
-  apply in_flat_map. exists (x,cx);split;[exact Hcx|]. cbn.
-  rewrite (possible_p1_sound Hn Hz). left;reflexivity.
+  intros Ha [x [z [Hx Hz]]]. exists (P1At p x). eapply memory_p1_at; eassumption.
 Qed.
 
 Lemma memory_p2_oriented p a m x y u v : represents a m ->
@@ -174,6 +204,15 @@ Proof.
   destruct Hmark as [mark Hmark]. exists mark. unfold candidates. apply in_flat_map.
   exists (point_key p,a). split; [apply p_elements_find,Hfind|].
   cbn. rewrite point_key_roundtrip. exact Hmark.
+Qed.
+
+Lemma candidate_at_point i p a mark :
+  lookup_state i p=Some a -> In mark (memory_candidates p a) -> In mark (candidates i).
+Proof.
+  intros Ha Hmark. unfold lookup_state in Ha. unfold candidates.
+  apply in_flat_map. exists (point_key p,a). split.
+  - apply p_elements_find,Ha.
+  - cbn. now rewrite point_key_roundtrip.
 Qed.
 
 Theorem candidates_absent i : candidates i=[] ->

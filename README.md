@@ -47,9 +47,19 @@ make audit           # both audits
 make clean
 ```
 
-## Watercheck (Project 3)
+## Watercheck
 
-`watercheck -analyze` now runs the analyzer extracted from Rocq. The core models
+The default `watercheck -analyze` entry point uses Project 4 mathematical
+integers and finite variable-jump targets. The solver uses dependency ancestry
+to detect cycles for residue widening in both integer modes. Rocq proves the
+jump pruning sound under the assignment's address restriction, which is erased
+on extraction.
+[Project 4 plan](doc/project4/project4_plan.md) ·
+[Benchmark results](doc/project4/results.md)
+
+### Project 3 baseline
+
+The Project 3 baseline runs the analyzer extracted from Rocq. The core models
 the supplied skeleton's initially empty, tagged memory, primitive comparisons,
 computed goto, and signed machine integer wrapping. On this 64-bit platform,
 source integers have 63 bits. Abstract arithmetic uses checked machine

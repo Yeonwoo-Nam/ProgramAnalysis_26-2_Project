@@ -95,7 +95,8 @@ Qed.
 
 Lemma wrapped_numeric_valid w a : numeric_valid a -> numeric_valid (wrapped w a).
 Proof.
-  intro H;unfold wrapped;destruct (single a);[apply constant_numeric_valid|].
+  intro H;unfold wrapped;destruct (exact_integers w);[exact H|].
+  destruct (single a);[apply constant_numeric_valid|].
   destruct (ileb _ _);[exact H|split;exact I].
 Qed.
 
@@ -365,12 +366,14 @@ Proof.
   - intros y c Hy;cbn [assign_memory env] in Hy;rewrite SF.add_o in Hy.
     destruct (SMap.E.eq_dec x y);[inversion Hy;subst;exact(proj1 Hav)|eapply(proj1(proj2 Ha));exact Hy].
   - intros p q d Hd;cbn [assign_memory relational] in Hd.
-    rewrite RF.mapi_o in Hd by (intros [p1 p2] [q1 q2] v [H1 H2];cbn in H1,H2;subst;reflexivity).
-    destruct (RMap.find (p,q) (relational a)) as [old|] eqn:Hold;[|discriminate].
-    inversion Hd;subst d. destruct (proj2(proj2 Ha) p q old Hold) as [Hp [Hq Hvalid]].
-    split;[exact Hp|split;[exact Hq|]].
-    exact (@post_pair_valid vars a x e (evaluate w (env a) e)
-      (checked_offset w (env a) x e) (p,q) old Ha Hvalid).
+    rewrite update_pairs_find in Hd.
+    destruct (in_dec pair_key_eq_dec (p,q) (incident_pairs a x)).
+    + destruct (RMap.find (p,q) (relational a)) as [old|] eqn:Hold;[|discriminate].
+      inversion Hd;subst d. destruct (proj2(proj2 Ha) p q old Hold) as [Hp [Hq Hvalid]].
+      split;[exact Hp|split;[exact Hq|]].
+      exact (@post_pair_valid vars a x e (evaluate w (env a) e)
+        (checked_offset w (env a) x e) (p,q) old Ha Hvalid).
+    + exact (proj2(proj2 Ha) p q d Hd).
 Qed.
 
 Lemma store_valid w vars a x e : state_valid vars a -> incl (variables_expr e) vars ->

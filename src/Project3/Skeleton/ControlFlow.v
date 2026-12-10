@@ -15,6 +15,8 @@ Inductive instruction :=
 Module PointKey := PairOrderedType Z_as_OT Z_as_OT.
 Module PMap := FMapAVL.Make(PointKey).
 Module PF := WFacts_fun PointKey PMap.
+Module JumpMap := FMapAVL.Make(String_as_OT).
+Module JumpFacts := WFacts_fun String_as_OT JumpMap.
 
 Definition point_key p : Z*Z := match p with
 | Normal l => (0,l) | Ghost l => (1,l) | End => (2,0) end.
@@ -64,12 +66,118 @@ Record code := Code {
   code_entries :> list (point * instruction);
   code_index : PMap.t instruction;
   code_index_correct : forall p,
-    PMap.find (point_key p) code_index=fetch_entries p code_entries
+    PMap.find (point_key p) code_index=fetch_entries p code_entries;
+  jump_literals : JumpMap.t (option (list Z))
 }.
 
 Definition compile c exit : code :=
   let entries := compile_entries c exit in
-  @Code entries (index_entries entries) (index_entries_spec entries).
+  @Code entries (index_entries entries) (index_entries_spec entries) (JumpMap.empty _).
+
+Fixpoint signed_literal e : option Z := match e with
+| Lit z => Some z | Pos a => signed_literal a
+| Neg a => option_map Z.opp (signed_literal a) | _ => None end.
+
+Fixpoint assigned_literals x (entries : list (point * instruction)) values : option (list Z) := match entries with
+| [] => Some values
+| (_,ISet y e _)::rest =>
+    if string_dec x y then
+      match signed_literal e with
+      | Some z => assigned_literals x rest
+          (if existsb (Z.eqb z) values then values else z::values)
+      | None => None
+      end
+    else assigned_literals x rest values
+| _::rest => assigned_literals x rest values
+end.
+
+Definition collect_jumps (c : code) :=
+  fold_left (fun index binding =>
+    match snd binding with
+    | IJump (Var x) =>
+        if JumpMap.mem x index then index
+        else JumpMap.add x (assigned_literals x (code_entries c) []) index
+    | _ => index
+    end) c (JumpMap.empty (option (list Z))).
+
+Definition compile4 program exit : code :=
+  let c := compile program exit in
+  @Code (code_entries c) (code_index c) (code_index_correct c) (collect_jumps c).
+
+Definition variable_jump_literals (c : code) e := match e with
+| Var x => match JumpMap.find x (jump_literals c) with Some values => values | None => None end
+| _ => None
+end.
+
+Definition jump_allowed c e z := match variable_jump_literals c e with
+| Some values => In z values | None => True end.
+
+Definition jump_allowedb c e z := match variable_jump_literals c e with
+| Some values => existsb (Z.eqb z) values | None => true end.
+
+Lemma jump_allowedb_spec c e z : jump_allowedb c e z=true <-> jump_allowed c e z.
+Proof.
+  unfold jump_allowed,jump_allowedb; destruct (variable_jump_literals c e).
+  - rewrite existsb_exists. setoid_rewrite Z.eqb_eq. split.
+    + intros [v [Hv <-]]. exact Hv.
+    + intros Hz. exists z. auto.
+  - tauto.
+Qed.
+
+Lemma assigned_literals_keep x entries acc values :
+  assigned_literals x entries acc=Some values -> incl acc values.
+Proof.
+  revert acc. induction entries as [|[p i] rest IH]; intros acc H z Hz.
+  - cbn in H. now inversion H; subst.
+  - destruct i; cbn [assigned_literals] in H; try (eapply IH; eassumption).
+    destruct (string_dec x x0); [|eapply IH; eassumption].
+    destruct (signed_literal e); [|discriminate].
+    eapply IH; [exact H|]. destruct (existsb _ _); simpl; auto.
+Qed.
+
+Lemma assigned_literals_cover x entries acc values p e q :
+  assigned_literals x entries acc=Some values -> In (p,ISet x e q) entries ->
+  exists z, signed_literal e=Some z /\ In z values.
+Proof.
+  revert acc. induction entries as [|[r i] rest IH]; intros acc H Hin; [contradiction|].
+  destruct i; cbn [assigned_literals] in H;
+    try (destruct Hin as [Heq|Hin]; [discriminate|eapply IH; eassumption]).
+  destruct (string_dec x x0) as [->|Hne].
+  - destruct (signed_literal e0) as [z|] eqn:He; [|discriminate].
+    destruct Hin as [Heq|Hin].
+    + inversion Heq; subst. exists z. split; [exact He|].
+      eapply assigned_literals_keep; [exact H|].
+      destruct (existsb (Z.eqb z) acc) eqn:Hz; [|now left].
+      apply existsb_exists in Hz. destruct Hz as [k [Hk Hzk]].
+      apply Z.eqb_eq in Hzk. now subst.
+    + eapply IH; eassumption.
+  - destruct Hin as [Heq|Hin]; [exfalso; apply Hne; congruence|eapply IH; eassumption].
+Qed.
+
+Lemma collect_jumps_valid c x values :
+  JumpMap.find x (collect_jumps c)=Some (Some values) ->
+  assigned_literals x (code_entries c) []=Some values.
+Proof.
+  unfold collect_jumps.
+  assert (H:forall (entries : list (point * instruction)) (table : JumpMap.t (option (list Z))),
+    (JumpMap.find x table=Some (Some values) ->
+      assigned_literals x (code_entries c) []=Some values) ->
+    JumpMap.find x
+      (fold_left (fun index binding =>
+        match snd binding with
+        | IJump (Var y) => if JumpMap.mem y index then index
+            else JumpMap.add y (assigned_literals y (code_entries c) []) index
+        | _ => index end) entries table)=Some (Some values) ->
+    assigned_literals x (code_entries c) []=Some values).
+  { induction entries as [|[p i] rest IH]; intros table Htable.
+    - exact Htable.
+    - cbn [fold_left snd]. destruct i; try (now apply IH).
+      destruct e; try (now apply IH). destruct (JumpMap.mem x0 table); [now apply IH|].
+      apply IH. destruct (string_dec x0 x) as [->|Hne].
+      + rewrite JumpFacts.add_eq_o by reflexivity. congruence.
+      + rewrite JumpFacts.add_neq_o by exact Hne. exact Htable. }
+  apply H. now rewrite JumpFacts.empty_o.
+Qed.
 
 Definition fetch (p : point) (c : code) := PMap.find (point_key p) (code_index c).
 

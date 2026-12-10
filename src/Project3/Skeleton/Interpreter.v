@@ -40,7 +40,9 @@ Definition concrete_step w c (s : point*memory) input :=
       | Some(Int z,rest) => Some (((if Z.eqb z 0 then no else yes),m),rest)
       | _ => None end
   | Some (IJump e) => match concrete_eval w m e input with
-      | Some(Int z,rest) => Some ((dispatch c z,m),rest) | _ => None end
+      | Some(Int z,rest) =>
+          if jump_allowedb c e z then Some ((dispatch c z,m),rest) else None
+      | _ => None end
   end.
 
 Inductive stop_reason := Finished | FaultOrInputExhausted | ExecutionBudgetExhausted.
@@ -105,7 +107,11 @@ Proof.
     + eapply StepTest with (b:=true) (z:=z);eauto using concrete_eval_sound.
       apply Z.eqb_neq,Hz.
   - destruct (concrete_eval w m e input) as [[[z|l] tail]|] eqn:He;try discriminate.
-    inversion H;subst;eapply StepJump;eauto using concrete_eval_sound.
+    destruct (jump_allowedb c e z) eqn:Ha;[|discriminate].
+    inversion H;subst;eapply StepJump.
+    + exact Hi.
+    + eapply concrete_eval_sound; exact He.
+    + now apply jump_allowedb_spec.
 Qed.
 
 Theorem execute_reachable fuel w c entry s input : reachable w c entry s ->

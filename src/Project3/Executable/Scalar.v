@@ -81,14 +81,15 @@ Definition join a b := canonical
 
 Definition leb a b := emptyb a || (rleb (vr a) (vr b) && sleb (vs a) (vs b)).
 
-Definition word_interval w := IRange (Some (-half w)) (Some (half w-1)).
+Definition word_interval w :=
+  if exact_integers w then itop else IRange (Some (-half w)) (Some (half w-1)).
 
 Definition word_top w : numeric := {|vr:=RAll;vs:={|fi:=word_interval w;fc:=ctop|}|}.
 
 Definition wrap_congruence w c := match c with
 | CEmpty => CEmpty | Cong d r => cnorm (Z.gcd d (2*half w)) r end.
 
-Definition wrapped w a := match single a with
+Definition wrapped w a := if exact_integers w then a else match single a with
 | Some z => constant (wrap w z)
 | None => if ileb (fi (vs a)) (word_interval w) then a else
     {|vr:=RAll;vs:={|fi:=word_interval w;fc:=wrap_congruence w (fc(vs a))|}|}
@@ -302,7 +303,10 @@ Proof.
 Qed.
 
 Lemma word_interval_spec w z : imem (word_interval w) z <-> word w z.
-Proof. unfold word_interval,imem,word; lia. Qed.
+Proof.
+  unfold word_interval,word,exact_integers.
+  destruct (Z.eqb_spec w exact_width); cbn [itop imem]; lia.
+Qed.
 
 Lemma word_top_sound w z : word w z -> contains (word_top w) z.
 Proof. intro H. split; [apply rtop_sound|]. split; [apply word_interval_spec,H|apply ctop_sound]. Qed.
@@ -314,19 +318,25 @@ Proof.
   destruct (Z.gcd_divide_l d (2*half w)) as [a Ha].
   destruct (Z.gcd_divide_r d (2*half w)) as [b Hb].
   pose proof (Z.div_mod (z+half w) (2*half w) ltac:(pose proof (half_positive Hw);lia)) as He.
-  unfold wrap. exists (q*a-(z+half w)/(2*half w)*b). nia.
+  unfold wrap,exact_integers,exact_width.
+  destruct (Z.eqb_spec w 0); [lia|].
+  exists (q*a-(z+half w)/(2*half w)*b). nia.
 Qed.
 
-Lemma wrapped_sound w a z : 1<=w -> contains a z -> contains (wrapped w a) (wrap w z).
+Lemma wrapped_sound w a z : 0<=w -> contains a z -> contains (wrapped w a) (wrap w z).
 Proof.
-  intros Hw Hz. unfold wrapped. destruct (single a) as [k|] eqn:Hsingle.
+  intros Hw Hz. unfold wrapped.
+  destruct (exact_integers w) eqn:Hex.
+  { unfold wrap. now rewrite Hex. }
+  assert (Hpos:1<=w) by (unfold exact_integers,exact_width in Hex; apply Z.eqb_neq in Hex; lia).
+  destruct (single a) as [k|] eqn:Hsingle.
   { assert (z=k) by (eapply single_sound;eauto). subst. apply vconst_sound. }
   destruct (ileb _ _) eqn:H.
   - assert (word w z) by (apply word_interval_spec; eapply ileb_sound; [exact H|exact (proj1 (proj2 Hz))]).
     rewrite wrap_small by assumption. exact Hz.
   - split; [apply rtop_sound|]. split.
     + apply word_interval_spec,wrap_word,Hw.
-    + apply wrap_congruence_sound; [exact Hw|exact (proj2 (proj2 Hz))].
+    + apply wrap_congruence_sound; [exact Hpos|exact (proj2 (proj2 Hz))].
 Qed.
 
 Lemma add_sound a b x y : contains a x -> contains b y -> contains (add a b) (x+y).
@@ -357,7 +367,7 @@ Proof.
     first [exact (bool_value_sound true)|exact (bool_value_sound false)].
 Qed.
 
-Lemma binary_num_sound w op a b x y : 1<=w -> contains a x -> contains b y ->
+Lemma binary_num_sound w op a b x y : 0<=w -> contains a x -> contains b y ->
   contains (binary_num w op a b) (binary w op x y).
 Proof.
   intros Hw Hx Hy. destruct op; cbn [binary_num];

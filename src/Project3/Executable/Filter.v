@@ -321,7 +321,7 @@ Proof.
   - subst. apply vmemb_spec,Hn.
 Qed.
 
-Theorem filter_sound w e b a m z : 1<=w -> gamma a m -> eval w m e (Int z) -> truth b z ->
+Theorem filter_sound w e b a m z : 0<=w -> gamma a m -> eval w m e (Int z) -> truth b z ->
   gamma (filter w e b a) m.
 Proof.
   intros Hw Hm He Ht. destruct a as [a|]; [|contradiction]. unfold filter.

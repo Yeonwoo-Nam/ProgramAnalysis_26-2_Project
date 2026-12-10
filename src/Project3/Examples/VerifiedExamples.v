@@ -41,6 +41,20 @@ Proof. vm_compute. reflexivity. Qed.
 Example verified_wrap_maximum : binary 63 Add 4611686018427387903 1 = -4611686018427387904.
 Proof. vm_compute. reflexivity. Qed.
 
+Example project4_exact_addition :
+  binary exact_width Add 4611686018427387903 1 = 4611686018427387904.
+Proof. vm_compute. reflexivity. Qed.
+
+Example project4_scale_exit_bound :
+  inverse_scale 2 (projection Lt false (iconst 5))=IRange (Some 3) None.
+Proof. vm_compute. reflexivity. Qed.
+
+Example project4_variable_jump_targets :
+  let program := Sequence 1 (Assign 2 "r" (Pos (Lit 6)))
+    (Sequence 3 (Goto 4 (Var "r")) (Repeat 5 (Assign 7 "x" (Lit 0)) 6 (Lit 0))) in
+  jump_destinations (compile4 program End) (Var "r")=[Ghost 6].
+Proof. vm_compute. reflexivity. Qed.
+
 Example verified_reads_are_independent :
   concrete_eval 63 empty (Binary Ne Input Input) [124;260523]=Some(Int 1,[]).
 Proof. vm_compute. reflexivity. Qed.

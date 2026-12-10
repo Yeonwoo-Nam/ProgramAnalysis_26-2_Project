@@ -1,4 +1,5 @@
 From DAnalyzer.Project3.Executable Require Export Backward.
+From Stdlib Require Import SetoidList.
 Import ListNotations.
 Set Implicit Arguments.
 Open Scope Z_scope.
@@ -17,9 +18,9 @@ Definition renamed target source x := if string_dec x target then source else x.
 
 Definition self_offset target e :=
   match e with
-  | Binary Add (Var x) (Lit k) | Binary Add (Lit k) (Var x) =>
+  | Binary Syntax.Add (Var x) (Lit k) | Binary Syntax.Add (Lit k) (Var x) =>
       if string_dec x target then Some k else None
-  | Binary Sub (Var x) (Lit k) => if string_dec x target then Some (-k) else None
+  | Binary Syntax.Sub (Var x) (Lit k) => if string_dec x target then Some (-k) else None
   | _ => None
   end.
 
@@ -59,10 +60,29 @@ Definition post_pair a target e av offset (k : string*string) old :=
     end
   else old.
 
+Definition pair_key_eq_dec (a b : string * string) : {a=b}+{a<>b}.
+Proof. decide equality; apply string_dec. Defined.
+
+Definition incident_pairs a x :=
+  (x,x) :: flat_map (fun binding => let y := fst binding in [(x,y);(y,x)])
+    (SMap.elements (env a)).
+
+Fixpoint update_pairs (f : string * string -> pair_info -> pair_info) (old : pairs) keys :=
+  match keys with
+  | [] => old
+  | k::ks =>
+      let rest := update_pairs f old ks in
+      match RMap.find k old with
+      | Some d => RMap.add k (f k d) rest
+      | None => rest
+      end
+  end.
+
 Definition assign_memory w a x e :=
   let av:=evaluate w (env a) e in
   let offset := checked_offset w (env a) x e in
-  AM (SMap.add x av (env a)) (RMap.mapi (post_pair a x e av offset) (relational a)).
+  AM (SMap.add x av (env a))
+    (update_pairs (post_pair a x e av offset) (relational a) (incident_pairs a x)).
 
 Definition assign w (a : state) x e := match a with
 | None => None | Some a => normalize (assign_memory w a x e) end.
@@ -74,7 +94,10 @@ Definition target w e p a := match p with
 | End => a | Normal l | Ghost l => Backward.filter w (Binary Syntax.Eq e (Lit l)) true a end.
 
 Definition jump_destinations c e := match e with
-| Lit l => [dispatch c l] | _ => points c end.
+| Lit l => [dispatch c l]
+| _ => match variable_jump_literals c e with
+       | Some values => map (dispatch c) values | None => points c end
+end.
 
 Definition jump_target w e p a := match e with
 | Lit _ => a | _ => target w e p a end.
@@ -219,7 +242,60 @@ Proof.
     apply Hold; assumption.
 Qed.
 
-Lemma assign_memory_sound w a m x e v : 1<=w -> represents a m -> eval w m e v ->
+Lemma update_pairs_find f old keys k :
+  RMap.find k (update_pairs f old keys)=
+  if in_dec pair_key_eq_dec k keys then option_map (f k) (RMap.find k old)
+  else RMap.find k old.
+Proof.
+  induction keys as [|q qs IH]; [reflexivity|].
+  cbn [update_pairs].
+  destruct (pair_key_eq_dec k q) as [->|Hne].
+  - destruct (in_dec pair_key_eq_dec q (q::qs)) as [Hin|Hout].
+    2:{ exfalso. apply Hout. now left. }
+    destruct (RMap.find q old) as [d|] eqn:Hd.
+    + apply RF.add_eq_o. split; reflexivity.
+    + rewrite IH. now destruct (in_dec pair_key_eq_dec q qs).
+  - assert (Hfind:RMap.find k
+        (match RMap.find q old with
+        | Some d => RMap.add q (f q d) (update_pairs f old qs)
+        | None => update_pairs f old qs end)=RMap.find k (update_pairs f old qs)).
+    { destruct (RMap.find q old); [apply RF.add_neq_o|reflexivity].
+      destruct k,q; cbn in *. intros [H1 H2]; congruence. }
+    transitivity (RMap.find k (update_pairs f old qs)); [exact Hfind|].
+    rewrite IH.
+    destruct (in_dec pair_key_eq_dec k (q::qs)) as [H|H],
+      (in_dec pair_key_eq_dec k qs) as [Hs|Hs]; try reflexivity.
+    + exfalso. destruct H; congruence.
+    + exfalso. apply H. now right.
+Qed.
+
+Lemma integer_cell_key a m y v : cells_mem a m -> m y=Some (Int v) ->
+  exists c, In (y,c) (SMap.elements a).
+Proof.
+  intros Ha Hy. pose proof (Ha y) as H. rewrite Hy in H.
+  unfold get in H. destruct (SMap.find y a) as [c|] eqn:Hc.
+  - exists c. apply SMap.find_2, SMap.elements_1 in Hc. apply InA_alt in Hc.
+    destruct Hc as [[k d] [[H1 H2] Hin]]. cbn in H1,H2. now subst.
+  - exfalso. exact (Scalar.bottom_empty H).
+Qed.
+
+Lemma observed_pair_incident a m x v p q n k :
+  cells_mem (env a) m ->
+  update m x v p=Some (Int n) -> update m x v q=Some (Int k) ->
+  p=x \/ q=x -> In (p,q) (incident_pairs a x).
+Proof.
+  intros Ha Hp Hq [Hp'|Hq']; [subst p|subst q].
+  - destruct (string_dec q x) as [->|Hne]; [now left|].
+    rewrite update_other in Hq by exact Hne.
+    destruct (@integer_cell_key (env a) m q k Ha Hq) as [c Hc].
+    right; apply in_flat_map. exists (q,c). simpl. auto.
+  - destruct (string_dec p x) as [->|Hne]; [now left|].
+    rewrite update_other in Hp by exact Hne.
+    destruct (@integer_cell_key (env a) m p n Ha Hp) as [c Hc].
+    right; apply in_flat_map. exists (p,c). simpl. auto.
+Qed.
+
+Lemma assign_memory_sound w a m x e v : 0<=w -> represents a m -> eval w m e v ->
   represents (assign_memory w a x e) (update m x v).
 Proof.
   intros Hw Ha He. assert (Hav:cell_mem (evaluate w (env a) e) (Some v))
@@ -227,14 +303,20 @@ Proof.
   split.
   - eapply cells_set_sound; [exact(proj1 Ha)|exact Hav].
   - intros p q n k Hp Hq. unfold assign_memory; cbn [relational]. unfold get_pair.
-    rewrite RF.mapi_o by (intros [p1 p2] [q1 q2] d [H1 H2];cbn in H1,H2;subst;reflexivity).
+    rewrite update_pairs_find.
+    destruct (in_dec pair_key_eq_dec (p,q) (incident_pairs a x)) as [Hin|Hout].
+    2:{ assert (Hobserved:p=x \/ q=x -> In (p,q) (incident_pairs a x))
+          by (eapply observed_pair_incident; [exact (proj1 Ha)|exact Hp|exact Hq]).
+        assert (Hp':p<>x) by (intro E; apply Hout, Hobserved; now left).
+        assert (Hq':q<>x) by (intro E; apply Hout, Hobserved; now right).
+        rewrite update_other in Hp,Hq by assumption. exact (proj2 Ha p q n k Hp Hq). }
     destruct (RMap.find (p,q) (relational a)) as [d|] eqn:Hd; [|apply pair_top_sound].
     cbn [option_map]. eapply post_pair_sound; eauto.
     intros u t Hu Ht. pose proof (proj2 Ha p q u t Hu Ht) as Hr.
     unfold get_pair in Hr. rewrite Hd in Hr. exact Hr.
 Qed.
 
-Theorem assign_sound w a m x e v : 1<=w -> gamma a m -> eval w m e v ->
+Theorem assign_sound w a m x e v : 0<=w -> gamma a m -> eval w m e v ->
   gamma (assign w a x e) (update m x v).
 Proof.
   intros Hw Ha He. destruct a as [a|]; [|contradiction].
@@ -247,7 +329,7 @@ Proof.
   intros [->|Hin] Ha; apply Memory.join_sound; [left;exact Ha|right;apply IH;assumption].
 Qed.
 
-Theorem store_sound w a m x y e v : 1<=w -> gamma a m -> m x=Some (Loc y) -> eval w m e v ->
+Theorem store_sound w a m x y e v : 0<=w -> gamma a m -> m x=Some (Loc y) -> eval w m e v ->
   gamma (store w a x e) (update m y v).
 Proof.
   intros Hw Ha Hx He. destruct a as [a|]; [|contradiction]. unfold store.
@@ -255,7 +337,7 @@ Proof.
   pose proof (proj1 Ha x) as H. rewrite Hx in H. exact H.
 Qed.
 
-Lemma target_sound w c e a m z : 1<=w -> gamma a m -> eval w m e (Int z) ->
+Lemma target_sound w c e a m z : 0<=w -> gamma a m -> eval w m e (Int z) ->
   gamma (target w e (dispatch c z) a) m.
 Proof.
   intros Hw Ha He. unfold dispatch.
@@ -267,25 +349,32 @@ Qed.
 
 Lemma jump_destinations_in c e q : In q (jump_destinations c e) -> In q (points c).
 Proof.
-  destruct e; cbn [jump_destinations]; try (intros H; exact H).
-  intros [<-|[]]; apply dispatch_in.
+  destruct e; cbn [jump_destinations variable_jump_literals]; try (intros H; exact H).
+  - intros [<-|[]]; apply dispatch_in.
+  - destruct (JumpMap.find x (jump_literals c)) as [[values|]|]; try tauto.
+    intros H. apply in_map_iff in H. destruct H as [z [<- _]]. apply dispatch_in.
 Qed.
 
-Lemma jump_destination_sound w c e m z : eval w m e (Int z) ->
+Lemma jump_destination_sound w c e m z : eval w m e (Int z) -> jump_allowed c e z ->
   In (dispatch c z) (jump_destinations c e).
 Proof.
-  destruct e; cbn [jump_destinations]; try (intros _; apply dispatch_in).
-  intro H; inversion H; subst; left; reflexivity.
+  destruct e; cbn [jump_destinations jump_allowed variable_jump_literals];
+    try (intros _ _; apply dispatch_in).
+  - intros H _. inversion H; subst; left; reflexivity.
+  - destruct (JumpMap.find x (jump_literals c)) as [[values|]|] eqn:Hfind;
+      try (intros _ _; apply dispatch_in).
+    intros _ Hz. unfold jump_allowed,variable_jump_literals in Hz.
+    rewrite Hfind in Hz. now apply in_map.
 Qed.
 
-Lemma jump_target_sound w c e a m z : 1<=w -> gamma a m -> eval w m e (Int z) ->
+Lemma jump_target_sound w c e a m z : 0<=w -> gamma a m -> eval w m e (Int z) ->
   gamma (jump_target w e (dispatch c z) a) m.
 Proof.
   intros Hw Ha He. destruct e; cbn [jump_target]; try exact Ha;
     eapply target_sound; eauto.
 Qed.
 
-Theorem local_simulation w c p a m q n : 1<=w -> gamma a m -> step w c (p,m) (q,n) ->
+Theorem local_simulation w c p a m q n : 0<=w -> gamma a m -> step w c (p,m) (q,n) ->
   exists b, In (q,b) (successors w c p a) /\ gamma b n.
 Proof.
   intros Hw Ha Hstep. inversion Hstep; subst; unfold successors;

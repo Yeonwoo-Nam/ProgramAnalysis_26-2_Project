@@ -48,5 +48,8 @@ Print Assumptions analyze_valid_total.
 Print Assumptions analyze_unknown_iff_invalid.
 Print Assumptions analyze_checked_sound.
 Print Assumptions analyze_absence_sound.
+Print Assumptions analyze4_checked_sound.
+Print Assumptions analyze4_absence_sound.
+Print Assumptions analyze4_locations_sound.
 Print Assumptions verified_zero_absence.
 Print Assumptions verified_missing_successor_rejected.

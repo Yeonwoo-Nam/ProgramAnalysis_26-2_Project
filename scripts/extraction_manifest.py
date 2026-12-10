@@ -40,7 +40,7 @@ def main():
                         "src/Project3": "analyzer, soundness proofs, and regressions",
                         "src/Project12": "legacy specification/proofs; excluded from extraction"},
         "arithmetic_mapping": "Checked Sint63 operations with extracted exact binary fallback",
-        "source_integer_semantics": "explicit signed word wrapping in Gallina",
+        "source_integer_semantics": "mathematical integers for Project 4 analysis; explicit signed wrapping for Project 3",
         "ocaml": subprocess.check_output(["opam", "exec", f"--switch={switch}", "--", "ocamlc", "-version"], text=True).strip(),
         "dune": subprocess.check_output(["opam", "exec", f"--switch={switch}", "--", "dune", "--version"], text=True).strip(),
         "generated_review": {needle: sum(p.read_text().count(needle) for p in generated)
