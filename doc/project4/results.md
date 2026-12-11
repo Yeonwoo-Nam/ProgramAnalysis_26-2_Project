@@ -1,9 +1,9 @@
 # Project 4 benchmark results
 
-Of 35 course cases, **29 met the Project 4 input conditions** and both
-analyzers completed **28** within 600 seconds. Across those 28 cases,
-false alarms fell from **9,110 to 4,041**. The sum of the reported wall
-times fell from **112.64 s to 65.60 s**. These totals include one
+Of 35 course cases, **29 met the Project 4 input conditions**. The
+comparison covers the **28 cases** both analyzers completed. Across them,
+false alarms fell from **9,110 to 3,963**. The sum of the reported wall
+times fell from **83.72 s to 54.10 s**. These totals include one
 successful long retry per version.
 
 ## Changes from Project 3
@@ -36,6 +36,15 @@ benchmarks below. [Project 4 plan](project4_plan.md)
   interval ruled out wraparound. In exact mode the same translation applies
   even with unbounded operands. It intersects the shifted relations with
   facts from the updated cells. [Pair translation](../../src/Project3/Executable/Transfer.v#L19)
+- For other affine assignments, Project 4 normalizes the right-hand side once
+  and substitutes it into each affected pair sum and difference. It combines
+  coefficients before evaluating the form in the incoming state. When the
+  remaining two terms are a scaled sum or difference, it reads that relation
+  from the pair map. Other forms can combine individual cell descriptors.
+  For example, after `z := 2*x - y + 7`, `z + y` simplifies to `2*x + 7`.
+  The existing transfers cover nonlinear expressions, reads through pointers,
+  fresh input, and machine-word mode. [Affine forms](../../src/Project3/Executable/Affine.v) ·
+  [Assignment transfer](../../src/Project3/Executable/Transfer.v#L51)
 
 ### Control flow and repeated guards
 
@@ -45,11 +54,12 @@ benchmarks below. [Project 4 plan](project4_plan.md)
   literals assigned to that variable. A nonliteral assignment or a general
   jump expression triggers the all-points fallback. Each table entry uses the
   existing dispatch to a normal label, a ghost label, or `End` for an unmatched
-  literal. Named destinations filter the incoming state by equality to their
-  label. `End` receives the incoming state unfiltered, even when the unmatched
-  literal is absent from that state. The solver, narrowing, and invariant checker
-  share these destination and transfer rules. [Jump table](../../src/Project3/Skeleton/ControlFlow.v#L77) ·
-  [Jump transfer](../../src/Project3/Executable/Transfer.v#L93) ·
+  literal. Each finite edge keeps its literal and filters the incoming state
+  by equality to that literal. When several literals dispatch to `End`, their
+  filtered states join there. General jump expressions still enumerate all
+  destinations and send the incoming state to `End`. The solver, narrowing,
+  and invariant checker share the edge transfer. [Jump table](../../src/Project3/Skeleton/ControlFlow.v#L77) ·
+  [Jump transfer](../../src/Project3/Executable/Transfer.v#L110) ·
   [Narrowing dependencies](../../src/Project3/Executable/NarrowingWorklist.v#L63) ·
   [Invariant checker](../../src/Project3/Executable/Check.v#L16)
 - Project 3 already inverted multiplication by a singleton coefficient. For
@@ -71,6 +81,11 @@ benchmarks below. [Project 4 plan](project4_plan.md)
 
 Both versions detect cyclic residue growth using dependency ancestry. Project 4
 updates the growth counter only when a cyclic contribution grows a residue set.
+The Project 4 default now delays widening for 20 updates per point. With the
+old delay of 10, the new affine facts caused the reduction loop in
+`no-watermark/10.d` to widen `r` and `tag` to unbounded intervals. The
+20-update delay preserved the finite intervals and eliminated the resulting
+1,488 false candidates.
 [Solver](../../src/Project3/Executable/Solver.v#L34)
 
 | Change | Project 3 | Project 4 |
@@ -102,12 +117,14 @@ updates the growth counter only when a cyclic contribution grows a residue set.
   [Manifest](../../scripts/extraction_manifest.py#L43) ·
   [OCaml bridge](../../watercheck/lib/verified_bridge.ml#L43) ·
   [Starter interface](../../watercheck/lib/analyzer.ml#L217)
-- New regressions cover arithmetic beyond the machine maximum, rounded loop
-  exits, signed literal jumps to ghost labels and `End`, and P2 residue checks
+- New regressions cover affine cancellation and translation of stored pair
+  relations, arithmetic beyond the machine maximum, rounded loop
+  exits, signed literal jumps to ghost labels, multiple unmatched literals
+  that dispatch to `End`, and P2 residue checks
   above the old product cap. The native trace and invariant tests now use the
   exact-integer CFG with jump tables. The Rocq assumption audit and kernel
-  check passed. The ancestry-tracking build passed the native core suite and
-  531 integration and differential checks.
+  check passed. The extracted analyzer passed the native core suite and
+  534 integration and differential checks.
   [Rocq regressions](../../src/Project3/Examples/VerifiedExamples.v#L44) ·
   [Assumption audit](../../src/Project3/Examples/Assumptions.v#L51) ·
   [Native tests](../../watercheck/tests/checks.ml) ·
@@ -121,15 +138,14 @@ updates the growth counter only when a cyclic contribution grows a residue set.
   initialization before reads are assignment conditions.
   [Validator](../../src/Project3/Skeleton/ControlFlow.v#L202) ·
   [Jump-address hypothesis](../../src/Project3/Executable/Soundness.v#L136)
-- General affine pair substitution for `x := ±y + k`, per-literal filtering
-  of `End` contributions, return-value partitioning, and fixed-step loop
-  summaries remain open. The solver uses a shared threshold set and evaluates
+- Return-value partitioning and fixed-step loop summaries remain open.
+  The solver uses a shared threshold set and evaluates
   guards per test. [Assignment and jump transfers](../../src/Project3/Executable/Transfer.v#L49) ·
   [Thresholds](../../src/Project3/Executable/Solver.v#L76)
 - Full SCC scheduling, interned variable IDs with canonical pair storage,
   and indexed residue membership remain open. The measurements below cover
-  the combined implementation. The planned per-change profiling, worklist
-  update counts, and release measurements under OCaml 5.3.0 remain outstanding.
+  the combined implementation. Per-change profiling and worklist update
+  counts remain outstanding.
   The report records output agreement and false-alarm differences for the
   completed cases. Full per-case candidate lists are absent from the report.
   [Performance and verification plan](project4_plan.md#performance-changes-to-measure-separately)
@@ -138,10 +154,11 @@ updates the growth counter only when a cyclic contribution grows a residue set.
 
 The baseline was commit `1feb97c`. Both versions were built with
 `dune build --profile release` after replacing the four grader files with
-their versions from `cd2bf60`. Timings include process startup and parsing
-and use the grading executable's `-analyze` entry point. The machine had an
-Intel Core Ultra 7 155H, OCaml 5.2.0, Dune 3.21.0, and Menhir 20260122.
-The required OCaml 5.3.0 compiler was unavailable in the benchmark workspace.
+their versions from `cd2bf60`. The completed cases were measured through the
+grading executable's `-analyze` entry point, including startup and parsing,
+on an Intel Core i9-12900KF with OCaml 5.3.0, Dune 3.24.1, and Menhir 20260209.
+Project 4 was re-measured after the jump-filter change. Project 3 timings are
+retained from the preceding comparison on the same machine.
 
 The benchmark pools the course examples in both folders. The eligibility
 check counts all distinct identifiers, including address operands. It reads
@@ -161,11 +178,12 @@ before reads. [Course benchmark download](https://ropas.snu.ac.kr/~ta/4541.664A/
 
 ## Wall time and false alarms
 
-Each case had a 30-second initial limit. The times for cases completed
-within that limit are medians of three runs. Project 4's timings were
-refreshed with ancestry tracking and the Project 3 baseline uses the
-previously recorded timings. Cases that timed out had a 600-second retry.
-The values for `no-watermark/19.d` come from a single retry per version.
+For the completed cases, the initial limit was 30 seconds. Cases completed
+within that limit use the median of three runs. `no-watermark/19.d` exceeded
+30 seconds and uses one retry per version with a 600-second limit.
+The 600-second timeout entries for `watermark/12.d` are from earlier runs.
+Its Project 3 run used an Intel Core Ultra 7 155H with OCaml 5.2.0. The
+updated Project 4 build also exceeded 30 seconds on this literal-jump case.
 
 An alarm counts once per (program point, predicate candidate) pair if the
 predicate has no concrete witness at that point. One P2 pair counts once
@@ -176,74 +194,85 @@ the watermark cases, including the complete trace of the input-free
 
 | Case | Variables | P3 wall time (s) | P4 wall time (s) | P3 false alarms | P4 false alarms |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| [no-watermark/01.d](../../watercheck/examples/no-watermark/01.d) | 1 | 0.0023 | 0.003 | 0 | 0 |
-| [no-watermark/02.d](../../watercheck/examples/no-watermark/02.d) | 4 | 0.0027 | 0.003 | 0 | 0 |
-| [no-watermark/03.d](../../watercheck/examples/no-watermark/03.d) | 1 | 0.0022 | 0.002 | 0 | 0 |
-| [no-watermark/04.d](../../watercheck/examples/no-watermark/04.d) | 2 | 0.0021 | 0.003 | 0 | 0 |
-| [no-watermark/05.d](../../watercheck/examples/no-watermark/05.d) | 4 | 0.0045 | 0.004 | 0 | 0 |
-| [no-watermark/06.d](../../watercheck/examples/no-watermark/06.d) | 4 | 0.0022 | 0.003 | 0 | 0 |
-| [no-watermark/07.d](../../watercheck/examples/no-watermark/07.d) | 2 | 0.0099 | 0.009 | 0 | 0 |
-| [no-watermark/08.d](../../watercheck/examples/no-watermark/08.d) | 3 | 0.0052 | 0.004 | 0 | 0 |
-| [no-watermark/09.d](../../watercheck/examples/no-watermark/09.d) | 20 | 0.8000 | 0.265 | 0 | 0 |
-| [no-watermark/10.d](../../watercheck/examples/no-watermark/10.d) | 22 | 3.0137 | 2.892 | 0 | 0 |
-| [no-watermark/11.d](../../watercheck/examples/no-watermark/11.d) | 2 | 0.0274 | 0.022 | 0 | 0 |
-| [no-watermark/12.d](../../watercheck/examples/no-watermark/12.d) | 27 | 7.4352 | 5.710 | 0 | 0 |
-| [no-watermark/13.d](../../watercheck/examples/no-watermark/13.d) | 2 | 0.008 | 0.004 | 16 | 15 |
-| [no-watermark/14.d](../../watercheck/examples/no-watermark/14.d) | 2 | 0.010 | 0.006 | 14 | 14 |
-| [no-watermark/15.d](../../watercheck/examples/no-watermark/15.d) | 4 | 0.161 | 0.131 | 95 | 0 |
-| [no-watermark/17.d](../../watercheck/examples/no-watermark/17.d) | 27 | 6.031 | 5.753 | 0 | 0 |
-| [no-watermark/19.d](../../watercheck/examples/no-watermark/19.d) | 46 | 91.300 (retry) | 47.580 (retry) | 6,492 | 2,239 |
-| [watermark/01.d](../../watercheck/examples/watermark/01.d) | 3 | 0.0040 | 0.003 | 0 | 0 |
-| [watermark/02.d](../../watercheck/examples/watermark/02.d) | 3 | 0.0026 | 0.003 | 0 | 0 |
-| [watermark/03.d](../../watercheck/examples/watermark/03.d) | 3 | 0.0032 | 0.003 | 0 | 0 |
-| [watermark/04.d](../../watercheck/examples/watermark/04.d) | 2 | 0.0038 | 0.002 | 0 | 0 |
-| [watermark/06.d](../../watercheck/examples/watermark/06.d) | 4 | 0.0051 | 0.003 | 0 | 0 |
-| [watermark/07.d](../../watercheck/examples/watermark/07.d) | 3 | 0.0034 | 0.003 | 0 | 0 |
-| [watermark/08.d](../../watercheck/examples/watermark/08.d) | 2 | 0.0093 | 0.005 | 5 | 0 |
-| [watermark/09.d](../../watercheck/examples/watermark/09.d) | 2 | 0.0158 | 0.012 | 0 | 0 |
-| [watermark/10.d](../../watercheck/examples/watermark/10.d) | 20 | 0.8215 | 0.293 | 12 | 12 |
-| [watermark/11.d](../../watercheck/examples/watermark/11.d) | 2 | 0.0441 | 0.035 | 0 | 0 |
+| [no-watermark/01.d](../../watercheck/examples/no-watermark/01.d) | 1 | 0.0128 | 0.0041 | 0 | 0 |
+| [no-watermark/02.d](../../watercheck/examples/no-watermark/02.d) | 4 | 0.0063 | 0.0045 | 0 | 0 |
+| [no-watermark/03.d](../../watercheck/examples/no-watermark/03.d) | 1 | 0.0096 | 0.0041 | 0 | 0 |
+| [no-watermark/04.d](../../watercheck/examples/no-watermark/04.d) | 2 | 0.0040 | 0.0043 | 0 | 0 |
+| [no-watermark/05.d](../../watercheck/examples/no-watermark/05.d) | 4 | 0.0103 | 0.0059 | 0 | 0 |
+| [no-watermark/06.d](../../watercheck/examples/no-watermark/06.d) | 4 | 0.0048 | 0.0041 | 0 | 0 |
+| [no-watermark/07.d](../../watercheck/examples/no-watermark/07.d) | 2 | 0.0142 | 0.0101 | 0 | 0 |
+| [no-watermark/08.d](../../watercheck/examples/no-watermark/08.d) | 3 | 0.0085 | 0.0070 | 0 | 0 |
+| [no-watermark/09.d](../../watercheck/examples/no-watermark/09.d) | 20 | 0.4882 | 0.1847 | 0 | 0 |
+| [no-watermark/10.d](../../watercheck/examples/no-watermark/10.d) | 22 | 2.1782 | 3.6224 | 0 | 0 |
+| [no-watermark/11.d](../../watercheck/examples/no-watermark/11.d) | 2 | 0.0254 | 0.0197 | 0 | 0 |
+| [no-watermark/12.d](../../watercheck/examples/no-watermark/12.d) | 27 | 4.9477 | 4.1449 | 0 | 0 |
+| [no-watermark/13.d](../../watercheck/examples/no-watermark/13.d) | 2 | 0.0097 | 0.0069 | 16 | 0 |
+| [no-watermark/14.d](../../watercheck/examples/no-watermark/14.d) | 2 | 0.0107 | 0.0056 | 14 | 0 |
+| [no-watermark/15.d](../../watercheck/examples/no-watermark/15.d) | 4 | 0.1505 | 0.3444 | 95 | 0 |
+| [no-watermark/17.d](../../watercheck/examples/no-watermark/17.d) | 27 | 4.8440 | 4.1501 | 0 | 0 |
+| [no-watermark/19.d](../../watercheck/examples/no-watermark/19.d) | 46 | 68.2453 (retry) | 38.8337 (retry) | 6,492 | 2,232 |
+| [watermark/01.d](../../watercheck/examples/watermark/01.d) | 3 | 0.0057 | 0.0043 | 0 | 0 |
+| [watermark/02.d](../../watercheck/examples/watermark/02.d) | 3 | 0.0033 | 0.0053 | 0 | 0 |
+| [watermark/03.d](../../watercheck/examples/watermark/03.d) | 3 | 0.0047 | 0.0160 | 0 | 0 |
+| [watermark/04.d](../../watercheck/examples/watermark/04.d) | 2 | 0.0047 | 0.0150 | 0 | 0 |
+| [watermark/06.d](../../watercheck/examples/watermark/06.d) | 4 | 0.0059 | 0.0183 | 0 | 0 |
+| [watermark/07.d](../../watercheck/examples/watermark/07.d) | 3 | 0.0047 | 0.0165 | 0 | 0 |
+| [watermark/08.d](../../watercheck/examples/watermark/08.d) | 2 | 0.0084 | 0.0226 | 5 | 0 |
+| [watermark/09.d](../../watercheck/examples/watermark/09.d) | 2 | 0.0122 | 0.0129 | 0 | 0 |
+| [watermark/10.d](../../watercheck/examples/watermark/10.d) | 20 | 0.4729 | 0.2078 | 12 | 0 |
+| [watermark/11.d](../../watercheck/examples/watermark/11.d) | 2 | 0.0300 | 0.0297 | 0 | 0 |
 | [watermark/12.d](../../watercheck/examples/watermark/12.d) | 21 | 600 s timeout | 600 s timeout | — | — |
-| [watermark/13.d](../../watercheck/examples/watermark/13.d) | 20 | 2.905 | 2.842 | 2,476 | 1,761 |
-| **Total for 28 completed cases** | | **112.6352** | **65.598** | **9,110** | **4,041** |
+| [watermark/13.d](../../watercheck/examples/watermark/13.d) | 20 | 2.1934 | 2.3978 | 2,476 | 1,731 |
+| **Total for 28 completed cases** | | **83.7161** | **54.1026** | **9,110** | **3,963** |
 
-Across the 27 cases that completed within 30 seconds, the sum of per-case
-medians fell from 21.3352 to 18.018 seconds (**15.5%**). On the longer
-`no-watermark/19.d` retry, Project 4 finished 43.720 seconds sooner and
-used 612 MiB peak RSS compared with 745 MiB for Project 3.
-`watermark/12.d` reached the 600-second limit on both versions without
-a candidate line. Its peak RSS was 6.38 GiB for Project 3 and 5.37 GiB in
-the Project 4 ancestry-policy run. The final release build also reached the
-30-second limit on this case.
+Across the 27 cases completed within 30 seconds, the sum of per-case
+medians fell from 15.47 to 15.27 seconds. On the longer
+`no-watermark/19.d` retry, Project 4 finished 29.41 seconds sooner and
+used 553 MiB peak RSS compared with 744 MiB for Project 3.
+The earlier 600-second runs of `watermark/12.d` produced no candidate line.
+Peak RSS in those runs was 8.99 GiB for Project 4 and 6.38 GiB for Project 3.
 
 ### False-alarm details
 
+- In `no-watermark/13.d`, affine substitution establishes `i+j=100` after
+  `j := 100-i`. The loop updates shift that sum between 100 and 101. The
+  guard transfers use the sum to keep `j` within `[-249900,-24]`, which
+  excludes the nearest negative P1 value, `-260278`. All 16 Project 3
+  candidates disappear. [Case 13](../../watercheck/examples/no-watermark/13.d)
+- In `no-watermark/14.d`, `j := i+2` establishes `j-i=2` and an even
+  sum. The two updates preserve the parity, and the loop exit gives
+  `i` in `[100,101]` and `j` in `[102,103]`. All 14 Project 3
+  candidates disappear. [Case 14](../../watercheck/examples/no-watermark/14.d)
 - In `no-watermark/15.d`, the inner loop doubles the offset of `x`
   from 124. Its values follow `124 + 2^k`, and `y` differs from the
   preceding `x` by 260401. Project 3 reported 31 false P1 and 64 false P2
   candidates. Project 4 returned an empty line.
   [Case 15](../../watercheck/examples/no-watermark/15.d)
 - In `no-watermark/19.d`, false P1 candidates fell from 163 to 162 and
-  false P2 candidates fell from 6,329 to 2,077. All 2,239 Project 4
-  candidates were also present in Project 3. [Case 19](../../watercheck/examples/no-watermark/19.d)
+  false P2 candidates fell from 6,329 to 2,070. All 2,232 Project 4
+  candidates were also present in Project 3. Affine substitution removes
+  seven additional P2 candidates by establishing that `r + tag` is a
+  multiple of 2105 after `r := tag * 2104`. [Case 19](../../watercheck/examples/no-watermark/19.d)
 - In `watermark/08.d`, Project 3 reported five false `i + x = 123`
   candidates at labels 6, 7, 8, 9, and `end`. Its single execution has
   `i + x > 123` both when `i > 0` and when `i = 0`. Project 4
   removed these five candidates and kept all eight genuine P1 candidates
   for `x`. [Case 08](../../watercheck/examples/watermark/08.d)
 - In `watermark/10.d`, setting all ten inputs to 127 witnesses the 144
-  genuine P2 candidates before `end`. Both analyzers reported 12 false
-  `ret + v = 123` candidates at `end` for
-  `v` in `{a0,a1,a2,a3,a4,b0,b1,b2,b3,b4,x,y}`. Concrete execution
-  reaches `end` with `ret = 0` and the other reported variables in
-  `[0,3]`. Both analyzers can propagate `ret = 120` to `end`
-  because the jump transfer leaves that contribution unfiltered.
+  genuine P2 candidates before `end`. Project 3 also reported 12 false
+  `ret + v = 123` candidates at `end`. Project 4 filters the shared
+  `goto ret` edge to `End` by `ret = 0`. The incoming return addresses are
+  in `[97,140]`, so the edge contributes no state. The final assignment
+  `ret := 0` supplies the reachable `end` state and all 12 false candidates
+  disappear.
   [Case 10](../../watercheck/examples/watermark/10.d) ·
-  [`End` transfer](../../src/Project3/Executable/Transfer.v#L93)
+  [`End` transfer](../../src/Project3/Executable/Transfer.v#L110)
 - In `watermark/13.d`, both analyzers retained all four genuine P1
   candidates for `tag`, at labels 75, ghost 76, 77, and `end`.
-  Project 4 reported 715 fewer false candidates and completed in a
-  median of 2.842 seconds. [Case 13](../../watercheck/examples/watermark/13.d)
+  Project 4 reported 745 fewer false candidates. Exact arithmetic removed
+  715 P2 candidates involving `tag`, and affine substitution removed 30
+  more because `a + adler = 65536*b + 2*a` is even after the checksum
+  assignment. [Case 13](../../watercheck/examples/watermark/13.d)
 
 ### Earlier Project 3 alarms
 
@@ -261,7 +290,7 @@ excluded these alarms.
 ## Targeted checks
 
 - A program starting with `r:=999999; goto r;` followed by 5,000 `x:=7`
-  assignments took a median of 0.555 s in Project 3 and 0.039 s in Project 4. Both
+  assignments took a median of 0.513 s in Project 3 and 0.035 s in Project 4. Both
   versions returned an empty line. The variable jump reaches `End` directly
   in Project 4.
 - In `x:=124; repeat x:=x+1 while 2*x < 251; y:=x-2`, the loop exits with

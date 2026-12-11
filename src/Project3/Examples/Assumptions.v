@@ -16,6 +16,8 @@ Print Assumptions Project3.Executable.Scalar.cap_residue_set_bounded.
 Print Assumptions Project3.Executable.Scalar.widen_with_sound.
 Print Assumptions Project3.Executable.Backward.filter_sound.
 Print Assumptions Project3.Executable.Backward.filter_reductive.
+Print Assumptions Project3.Executable.Affine.substituted_pair_sound.
+Print Assumptions Project3.Executable.Transfer.jump_edges_sound.
 Print Assumptions Project3.Executable.Transfer.local_simulation.
 Print Assumptions Project3.Executable.Check.check_invariant_sound.
 Print Assumptions Project3.Executable.WideningLaws.widening_stabilizes.

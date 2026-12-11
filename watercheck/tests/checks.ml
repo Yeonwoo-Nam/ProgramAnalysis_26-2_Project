@@ -224,6 +224,19 @@ let unit_tests () =
     (match B.watermarks (B.analyze (parse "x:=readInt-124; y:=readInt-124")) with
      | Ok marks -> List.mem (C.P2At (C.End,"x","y")) marks
      | Error () -> false);
+  let p = parse "x:=readInt; y:=readInt; z:=2*(x+1)-(y-5)" in
+  let inv = checked p in
+  let final = Option.get (C.lookup_state inv C.End) in
+  let sum x y = (C.get_pair final.C.relational x y).C.sum_info.C.fi in
+  let expected = C.IRange (Some (z 255), Some (z 521053)) in
+  ensure "affine substitution cancels a variable in both pair orders"
+    (sum "y" "z" = expected && sum "z" "y" = expected && validates p inv);
+  let p = parse "x:=readInt; y:=100-x; z:=x+7" in
+  let inv = checked p in
+  let final = Option.get (C.lookup_state inv C.End) in
+  let sum = (C.get_pair final.C.relational "y" "z").C.sum_info.C.fi in
+  ensure "affine substitution translates a stored relation to another variable"
+    (sum = C.IRange (Some (z 107), Some (z 107)) && validates p inv);
   ensure "31 bit profile" (match C.analyze (z 31) (z 3) C.default_residue_policy false (B.program(parse "x:=123")) with
       | C.Checked(_,C.P1At(C.End,"x")::_,_,_) -> true
       | C.Checked(_,marks,_,_) -> List.mem (C.P1At(C.End,"x")) marks | _ -> false);
@@ -297,6 +310,8 @@ let unit_tests () =
       "target:=readInt-124; goto target; x:=7; y:=x; z:=y; goto 999",[7]];
   List.iter (fun (source,inputs) -> trace_test source inputs) [
     "x:=123",[];
+    "if readInt=124 then r:=998 else r:=999; goto r", [124];
+    "if readInt=124 then r:=998 else r:=999; goto r", [125];
     "x:=readInt; y:=x",[124];
     "x:=readInt; y:=x-x; z:=x+x",[260523];
     Printf.sprintf "x:=%d; r:=x+x" max_int,[];

@@ -5,6 +5,7 @@
 \usepackage{lmodern}
 \usepackage{amsmath,amssymb}
 \usepackage{booktabs,array}
+\usepackage{pdfpages}
 
 \definecolor{Navy}{HTML}{19354A}
 \definecolor{Teal}{HTML}{087F8C}
@@ -32,7 +33,7 @@
 \newcommand{\opname}[1]{\texttt{#1}}
 
 \title{프로그램분석 26F Project 4}
-\subtitle{워터첵 분석기의 변경 사항과 Project 3 비교}
+\subtitle{분석기의 변경 사항과 Project 3 비교}
 \author{남연우 (Yeonwoo Nam)}
 \institute{2024-21504}
 \date{}
@@ -59,7 +60,7 @@
 % \end{block}
 % \end{frame}
 
-\begin{frame}{반복 조건의 형태와 widening 임계값}
+\begin{frame}{과제 명세 변화로 인한 구현 변화}
 \small
 \begin{block}{과제 명세}
   반복 조건은 \(c x\mathbin{\diamond}e\) 꼴이다.
@@ -75,17 +76,25 @@
 \end{block}
 \end{frame}
 
-\begin{frame}{변수 \opname{goto}의 유한 목적지}
+\begin{frame}{과제 명세 변화로 인한 구현 변화}
 \small
 \begin{block}{과제 명세}
   \opname{goto}의 목적지는 정수 상수이거나 정수 상수만 대입되는 변수 \opname{r}이다.
   그 변수의 주소 \opname{\&r}는 사용하지 않는다.
 \end{block}
-\begin{block}{분석기 변경}
-  Project 3는 변수 점프에서 모든 지점을 열거하고 계산 값에 따라 filter를 씌웠다. Project 4는 CFG를 만들 때
-  \opname{r}에 대입되는 상수를 모아 일반·ghost 레이블 또는
-  \opname{End}에 연결한다. 레이블 간선에서 그 값으로 상태를 좁히고
-  \opname{End} 간선에는 상태를 그대로 전파한다.
+\begin{block}{유한 점프 간선의 상수별 필터링}
+  Project 3는 변수 점프에서 모든 지점을 열거한다. Project 4는
+  \opname{r}에 대입되는 상수 \(k\)를 모아, \(r=k\)로 좁힌 상태를
+  해당 일반·ghost 레이블 또는 \opname{End}에 전파한다.
+  여러 상수가 \opname{End}로 가면 각각 좁힌 상태를 합친다.
+\end{block}
+\begin{block}{\opname{watermark/10.d} \hfill \(12\to0\)}
+  호출 중 \(x=3\), \(\mathtt{ret}=120\)이면 P2가 성립한다.
+  Project 3는 공용 블록의 \opname{goto ret} 상태를 \opname{End}에도 보냈다.
+  Project 4는 이 간선에 \(\mathtt{ret}=0\)을 적용한다.
+  공용 블록의 \(\mathtt{ret}\in[97,140]\)에는 0이 없어 이 간선으로 상태가 전파되지 않는다.
+  실제 종료는 마지막 \opname{ret := 0} 뒤에 이뤄진다.
+  종료 지점의 false positive 12건이 사라지고 실제 P2 후보 144건은 유지된다.
 \end{block}
 \end{frame}
 
@@ -102,7 +111,7 @@
 % \end{block}
 % \end{frame}
 
-\begin{frame}{수학적 정수와 합·차 관계}
+\begin{frame}{과제 명세 변화로 인한 구현 변화}
 \small
 \begin{block}{과제 명세}
   정수 연산은 over/underflow 없는 수학적 정수 \(\mathbb Z\)를 따른다.
@@ -112,6 +121,35 @@
 \begin{block}{분석기 변경}
   Project 3의 63비트 산술을 없애고 무한 구간을 허용한다.
   over/underflow 가능성때문에 top으로 가는 일이 없다.
+\end{block}
+\begin{block}{\opname{no-watermark/15.d} \hfill \(95\to0\)}
+  수학적 정수에서는 \(2x\)와 \(2m\)이 들어간 반복 조건으로
+  변수 구간을 좁힐 수 있다. Widening 임계값에서 \(2^{62}-1\)을 빼면
+  \(+\infty\)로 열린 상한을 narrowing으로 좁힐 수 있다.
+\end{block}
+\begin{block}{\opname{watermark/08.d} \hfill \(5\to0\)}
+  \opname{x := x + 260401}에서 오버플로가 없어 \(x\)의 하한이 유지된다.
+  \(i>0\)일 때는 \(x\ge123\)이고 \(i=0\)일 때는 \(x\ge260524\)이므로
+  \(x+i=123\)을 배제해 P2 후보 5건이 사라진다.
+\end{block}
+\end{frame}
+
+\begin{frame}{과제 명세 변화와 별개의 구현 변화}
+\small
+\begin{block}{아핀 정규화와 치환}
+  \opname{x := E}의 우변을 \(c+\sum_k a_k v_k\)로 정규화한다.
+  대입 후의 \(x\pm y\)에 우변을 치환해 \(E\pm y\)를 만들고,
+  같은 변수의 계수를 합친 뒤 대입 전 상태에서 계산한다.
+\end{block}
+\begin{block}{\opname{no-watermark/13.d} \hfill \(16\to0\)}
+  \opname{j := 100 - i}에서 \(i+j=i+(100-i)=100\)을 얻는다.
+  반복 중 합은 100 또는 101이라 P2가 사라진다.
+  이 합으로 \(j\)를 \([-249900,-24]\) 안으로 좁혀 P1도 배제한다.
+\end{block}
+\begin{block}{\opname{no-watermark/14.d} \hfill \(14\to0\)}
+  \opname{j := i + 2}에서 \(j-i=2\)와 짝수 합 \(i+j=2i+2\)를 얻는다.
+  반복에서 합의 짝수성이 유지되어 P2가 사라지고,
+  반복 중 \(j\)의 구간 \([-249998,122]\)은 P1을 배제한다.
 \end{block}
 \end{frame}
 
@@ -182,14 +220,14 @@
 % \end{block}
 % \end{frame}
 
-\section{실행 시간과 오탐 비교}
+\section{실행 시간과 false positive 비교}
 
 \begin{frame}{완료된 28개 예제의 실행 시간}
 \small
 \begin{center}
 \begin{tabular}{@{}l l r@{}}
-Project 3 & \textcolor{Navy}{\rule{6.8cm}{1.1ex}} & \(112.64\)초\\[3pt]
-Project 4 & \textcolor{Teal}{\rule{3.96cm}{1.1ex}} & \(65.60\)초\\
+Project 3 & \textcolor{Navy}{\rule{6.80cm}{1.1ex}} & \(83.72\)초\\[3pt]
+Project 4 & \textcolor{Teal}{\rule{4.39cm}{1.1ex}} & \(54.10\)초\\
 \end{tabular}
 \par\smallskip
 \textbf{두 버전이 완료한 28개 예제의 실행 시간 합계}
@@ -200,57 +238,99 @@ Project 4 & \textcolor{Teal}{\rule{3.96cm}{1.1ex}} & \(65.60\)초\\
 \toprule
 \textbf{주요 예제} & \textbf{Project 3 (초)} & \textbf{Project 4 (초)}\\
 \midrule
-\opname{no-watermark/09.d} & 0.800 & 0.265\\
-\opname{no-watermark/12.d} & 7.435 & 5.710\\
-\opname{no-watermark/17.d} & 6.031 & 5.753\\
-\opname{no-watermark/19.d} & 91.300 & 47.580\\
+\opname{no-watermark/09.d} & 0.488 & 0.185\\
+\opname{no-watermark/10.d} & 2.178 & 3.622\\
+\opname{no-watermark/12.d} & 4.948 & 4.145\\
+\opname{no-watermark/17.d} & 4.844 & 4.150\\
+\opname{no-watermark/19.d} & 68.245 & 38.834\\
+\opname{watermark/10.d} & 0.473 & 0.208\\
 \opname{watermark/12.d} & \(>600\) & \(>600\)\\
-\opname{watermark/13.d} & 2.905 & 2.842\\
+\opname{watermark/13.d} & 2.193 & 2.398\\
 \bottomrule
 \end{tabular}
 \par\smallskip
 {\footnotesize 
-예제당 최초 제한은 30초이며 시간 초과 시 600초 한도로 한 번 재시도했다.\\
-최초 제한 안에 완료한 예제는 3회 측정의 중앙값을 사용했다.
+30초 안에 완료한 예제는 3회 중앙값이며, \opname{no-watermark/19.d}는 600초 한도로 재시도했다.\\
+\opname{watermark/12.d}의 600초 시간 초과는 두 버전의 기존 측정 값이다.
 % \opname{watermark/12.d}는 두 버전 모두 시간 초과로 합계에서 제외했다.
 \par}
 \end{frame}
 
-\begin{frame}{프로그램 지점별 술어 후보 오탐}
+\begin{frame}{프로그램 지점별 false positive 후보}
 \small
 \centering
 \begin{tabular}{@{}lrr@{}}
 \toprule
 \textbf{예제} & \textbf{Project 3} & \textbf{Project 4}\\
 \midrule
-\opname{no-watermark/13.d} & 16 & 15\\
-\opname{no-watermark/14.d} & 14 & 14\\
+\opname{no-watermark/13.d} & 16 & 0\\
+\opname{no-watermark/14.d} & 14 & 0\\
 \opname{no-watermark/15.d} & 95 & 0\\
-\opname{no-watermark/19.d} & 6{,}492 & 2{,}239\\
+\opname{no-watermark/19.d} & 6{,}492 & 2{,}232\\
 \opname{watermark/08.d} & 5 & 0\\
-\opname{watermark/10.d} & 12 & 12\\
-\opname{watermark/13.d} & 2{,}476 & 1{,}761\\
+\opname{watermark/10.d} & 12 & 0\\
+\opname{watermark/13.d} & 2{,}476 & 1{,}731\\
 \midrule
-\textbf{완료 28개 합계} & \textbf{9{,}110} & \textbf{4{,}041}\\
+\textbf{완료 28개 합계} & \textbf{9{,}110} & \textbf{3{,}963}\\
 \bottomrule
 \end{tabular}
 \par\smallskip
-{\footnotesize 오탐은 프로그램 지점과 술어 후보의 쌍을 센다.\\
+{\footnotesize false positive은 프로그램 지점과 후보의 쌍을 센다.\\
 \opname{watermark/12.d}는 두 버전 모두 시간 초과로 합계에서 빠졌다.\par}
+\end{frame}
+
+\section{예제별 false positive 원인}
+
+\begin{frame}{\opname{no-watermark/19.d} \hfill \(6{,}492\to2{,}232\)}
+\small
+\begin{block}{사라진 false positive 4,260건}
+  \begin{itemize}
+    \item \textbf{overflow 제거로 4,203건 감소}\quad
+      \(r,\mathtt{tag}\ge0\)이 유지되므로 \(a_0>123\)인 지점에서는 \(a_0+r=123\)을 배제한다.
+    \item \textbf{유한 점프 목적지로 50건 감소}\quad
+      반환 점프를 실제 레이블로 제한해 중간 상태가 \opname{End}에 섞이지 않는다.
+    \item \textbf{아핀 치환으로 7건 감소}\quad
+      \opname{r := tag * 2104}를 합에 치환하면 \(r+\mathtt{tag}=2105\cdot\mathtt{tag}\)가 되어
+      123을 배제한다.
+  \end{itemize}
+\end{block}
+\begin{block}{남은 P1 162건과 P2 2,070건}
+  `r := tag * 2104` 이후 \(r\)은 2104의 배수지만 \(w_0\in[0,3]\)과의 합을
+  추상화할 때 이 배수 정보를 잃어 \(r+w_0=123\)의 가능성이 검출된다.
+\end{block}
+\end{frame}
+
+\begin{frame}{\opname{watermark/13.d} \hfill \(2{,}476\to1{,}731\)}
+\small
+\begin{block}{사라진 P2 false positive 745건}
+  \begin{itemize}
+    \item \textbf{overflow 제거로 715건 감소}\quad
+      수학적 정수에서는 \(\mathtt{tag}=\mathtt{adler}+216005\ge216005\)가 유지된다.
+      다른 정수 변수도 음수가 아니어서 \opname{tag}가 들어간 합은 123보다 크다.
+    \item \textbf{아핀 치환으로 30건 감소}\quad
+      \(\mathtt{adler}:=65536b+a\)를 합에 치환하면
+      \(a+\mathtt{adler}=65536b+2a\)가 된다. 이 합은 짝수이므로 123을 배제한다.
+  \end{itemize}
+\end{block}
+\begin{block}{남은 P1 162건과 P2 1,569건}
+  반복의 여러 회차를 합치면서 \(i\)와 누산기 \(a,b\) 사이의 관계를 잃는다.
+  예를 들어 레이블 75에서 실제 \(a\)는 88, 193, \(\ldots\), 920으로 변하지만
+  두 버전 모두 \(a,b\in[0,65520]\)이라 \(a=123\)과 \(a+b=123\)을 허용한다.
+\end{block}
 \end{frame}
 
 % \begin{frame}{변경 효과를 확인한 별도 예제}
 % \small
 % \begin{block}{유한 점프 목적지}
 %   \opname{r := 999999}와 \opname{goto r} 뒤에 도달할 수 없는 대입 5{,}000개를 뒀다.
-%   두 버전 모두 후보 없이 종료했고, 실행 시간 중앙값은 \(0.555\)초에서 \(0.039\)초로 줄었다.
+%   두 버전 모두 후보 없이 종료했고, 실행 시간 중앙값은 \(0.513\)초에서 \(0.035\)초로 줄었다.
 % \end{block}
 % \begin{block}{올림을 적용한 반복 종료 하한}
 %   \(x=124\)로 시작해 \opname{repeat}에서 \(x\)를 1씩 증가시키고
 %   \(2x<251\)인 동안 반복한다. 실제로는 \(x=126\)에서 종료하므로
 %   \opname{y := x - 2}의 결과는 124다.
 %   Project 3의 종료 구간에는 \(x=125\)도 들어가 \opname{(end, y)}가 나왔다.
-%   Project 4에서는 종료 하한이 126이어서 이 오탐이 사라졌다.
+%   Project 4에서는 종료 하한이 126이어서 이 false positive가 사라졌다.
 % \end{block}
 % \end{frame}
 
@@ -261,8 +341,8 @@ Project 4 & \textcolor{Teal}{\rule{3.96cm}{1.1ex}} & \(65.60\)초\\
 % \toprule
 % \textbf{예제} & \textbf{Project 3} & \textbf{Project 4}\\
 % \midrule
-% \opname{no-watermark/19.d} & 91.300초, 745 MiB & 47.580초, 612 MiB\\
-% \opname{watermark/12.d} & 600초 초과, 6.38 GiB & 600초 초과, 5.37 GiB\\
+% \opname{no-watermark/19.d} & 68.245초, 744 MiB & 38.834초, 553 MiB\\
+% \opname{watermark/12.d} & 600초 초과, 6.38 GiB & 600초 초과, 8.99 GiB\\
 % \bottomrule
 % \end{tabular}
 % \par\medskip
@@ -273,7 +353,7 @@ Project 4 & \textcolor{Teal}{\rule{3.96cm}{1.1ex}} & \(65.60\)초\\
 % \medskip
 
 % 두 버전은 채점용 파일로 교체한 뒤 release 모드로 빌드했다.
-% 측정 환경은 OCaml 5.2.0과 Dune 3.21.0이며 채점 명세는 OCaml 5.3.0이다.
+% 측정 환경은 OCaml 5.3.0과 Dune 3.24.1이다.
 % Project 4의 \opname{watermark/12.d} 장기 실행은 의존 이력 설정으로 측정한 결과다.
 % \end{frame}
 
@@ -281,55 +361,61 @@ Project 4 & \textcolor{Teal}{\rule{3.96cm}{1.1ex}} & \(65.60\)초\\
 \appendix
 \section{예제별 실행 시간}
 
-\begin{frame}{워터마크가 없는 예제의 실행 시간 (초)}
+\begin{frame}{예제별 실행 시간 (초)}
 \scriptsize
-\centering
-\begin{tabular}{@{}lrr@{}}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{.47\textwidth}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrr@{}}
 \toprule
 \textbf{\opname{no-watermark/}} & \textbf{P3} & \textbf{P4}\\
 \midrule
-\opname{01.d} & 0.0023 & 0.003\\
-\opname{02.d} & 0.0027 & 0.003\\
-\opname{03.d} & 0.0022 & 0.002\\
-\opname{04.d} & 0.0021 & 0.003\\
-\opname{05.d} & 0.0045 & 0.004\\
-\opname{06.d} & 0.0022 & 0.003\\
-\opname{07.d} & 0.0099 & 0.009\\
-\opname{08.d} & 0.0052 & 0.004\\
-\opname{09.d} & 0.8000 & 0.265\\
-\opname{10.d} & 3.0137 & 2.892\\
-\opname{11.d} & 0.0274 & 0.022\\
-\opname{12.d} & 7.4352 & 5.710\\
-\opname{13.d} & 0.008 & 0.004\\
-\opname{14.d} & 0.010 & 0.006\\
-\opname{15.d} & 0.161 & 0.131\\
-\opname{17.d} & 6.031 & 5.753\\
-\opname{19.d} (재시도) & 91.300 & 47.580\\
+\opname{01.d} & 0.013 & 0.004\\
+\opname{02.d} & 0.006 & 0.005\\
+\opname{03.d} & 0.010 & 0.004\\
+\opname{04.d} & 0.004 & 0.004\\
+\opname{05.d} & 0.010 & 0.006\\
+\opname{06.d} & 0.005 & 0.004\\
+\opname{07.d} & 0.014 & 0.010\\
+\opname{08.d} & 0.008 & 0.007\\
+\opname{09.d} & 0.488 & 0.185\\
+\opname{10.d} & 2.178 & 3.622\\
+\opname{11.d} & 0.025 & 0.020\\
+\opname{12.d} & 4.948 & 4.145\\
+\opname{13.d} & 0.010 & 0.007\\
+\opname{14.d} & 0.011 & 0.006\\
+\opname{15.d} & 0.150 & 0.344\\
+\opname{17.d} & 4.844 & 4.150\\
+\opname{19.d} & 68.245 & 38.834\\
 \bottomrule
-\end{tabular}
-\end{frame}
-
-\begin{frame}{워터마크가 있는 예제의 실행 시간 (초)}
-\small
-\centering
-\begin{tabular}{@{}lrr@{}}
+\end{tabular*}
+\end{column}
+\begin{column}{.47\textwidth}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrr@{}}
 \toprule
 \textbf{\opname{watermark/}} & \textbf{P3} & \textbf{P4}\\
 \midrule
-\opname{01.d} & 0.0040 & 0.003\\
-\opname{02.d} & 0.0026 & 0.003\\
-\opname{03.d} & 0.0032 & 0.003\\
-\opname{04.d} & 0.0038 & 0.002\\
-\opname{06.d} & 0.0051 & 0.003\\
-\opname{07.d} & 0.0034 & 0.003\\
-\opname{08.d} & 0.0093 & 0.005\\
-\opname{09.d} & 0.0158 & 0.012\\
-\opname{10.d} & 0.8215 & 0.293\\
-\opname{11.d} & 0.0441 & 0.035\\
-\opname{12.d} (재시도) & 600초 초과 & 600초 초과\\
-\opname{13.d} & 2.905 & 2.842\\
+\opname{01.d} & 0.006 & 0.004\\
+\opname{02.d} & 0.003 & 0.005\\
+\opname{03.d} & 0.005 & 0.016\\
+\opname{04.d} & 0.005 & 0.015\\
+\opname{06.d} & 0.006 & 0.018\\
+\opname{07.d} & 0.005 & 0.016\\
+\opname{08.d} & 0.008 & 0.023\\
+\opname{09.d} & 0.012 & 0.013\\
+\opname{10.d} & 0.473 & 0.208\\
+\opname{11.d} & 0.030 & 0.030\\
+\opname{12.d} & $>$600 & $>$600\\
+\opname{13.d} & 2.193 & 2.398\\
 \bottomrule
-\end{tabular}
+\end{tabular*}
+\end{column}
+\end{columns}
 \end{frame}
+
+\section{Project 3 발표 자료}
+\includepdf[
+  pages=-,
+  pagecommand={\thispagestyle{empty}}
+]{../project3/project3_slide.pdf}
 
 \end{document}

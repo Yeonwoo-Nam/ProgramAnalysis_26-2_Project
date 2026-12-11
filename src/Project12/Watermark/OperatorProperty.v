@@ -72,21 +72,13 @@ Proof.
 Qed.
 
 Lemma add_term_sum m ts x k : (linear_sum M) m (add_term x k ts)=k*m(addr M x)+(linear_sum M) m ts.
-Proof.
-  induction ts as [|[y j] ts IH]; cbn.
-  - destruct (Z.eqb_spec k 0); subst; cbn; ring.
-  - destruct (string_dec x y); subst; cbn; rewrite ?IH; try ring.
-    destruct (Z.eqb_spec (k+j) 0); cbn; nia.
-Qed.
+Proof. apply LinearTerms.add_term_sum. Qed.
 
 Lemma merge_terms_sum m ts us : (linear_sum M) m (merge_terms ts us)=(linear_sum M) m ts+(linear_sum M) m us.
-Proof. induction ts as [|[x k] ts IH]; cbn; [ring|]. rewrite add_term_sum,IH. ring. Qed.
+Proof. apply LinearTerms.merge_terms_sum. Qed.
 
 Lemma scale_terms_sum m k ts : (linear_sum M) m (scale_terms k ts)=k*(linear_sum M) m ts.
-Proof.
-  unfold scale_terms. destruct (Z.eqb_spec k 0); subst; [cbn;ring|].
-  induction ts as [|[x j] ts IH]; cbn; [ring|]. rewrite IH. ring.
-Qed.
+Proof. apply LinearTerms.scale_terms_sum. Qed.
 
 Lemma opaque_sum_app m os ps u v :
   opaque_sum M m os u -> opaque_sum M m ps v -> opaque_sum M m (os++ps) (u+v).
@@ -129,9 +121,9 @@ Proof.
       rewrite scale_terms_sum.
     all: cbn [opaque_sum] in Hr,Hs.
     all: try (change (r=0) in Hr; subst r; exists (c*s); split;
-      [apply opaque_sum_scale;exact Hs|cbn [linear_sum] in Hu,Hv |- *;nia]).
+      [apply opaque_sum_scale;exact Hs|cbn [linear_sum LinearTerms.linear_sum] in Hu,Hv |- *;nia]).
     all: change (s=0) in Hs; subst s; exists (d*r); split;
-      [apply opaque_sum_scale;exact Hr|cbn [linear_sum] in Hu,Hv |- *;nia].
+      [apply opaque_sum_scale;exact Hr|cbn [linear_sum LinearTerms.linear_sum] in Hu,Hv |- *;nia].
   - destruct (linearize M a) as [[c ts os]|] eqn:Ha; try discriminate.
     inversion Hl; subst l. destruct (IHHe _ eq_refl) as [r [Hr Hu]].
     exists ((-1)*r). split;[apply opaque_sum_scale,Hr|].

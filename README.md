@@ -50,7 +50,12 @@ make clean
 ## Watercheck
 
 The default `watercheck -analyze` entry point uses Project 4 mathematical
-integers and finite variable-jump targets. The solver uses dependency ancestry
+integers, finite variable-jump targets, and affine substitution for stored pair
+sums and differences. Finite jump edges filter the incoming state by their
+literal before dispatch, including literals that lead to `End`.
+The analyzer normalizes affine assignments and evaluates the
+substituted pair expressions in the incoming state.
+The solver uses dependency ancestry
 to detect cycles for residue widening in both integer modes. Rocq proves the
 jump pruning sound under the assignment's address restriction, which is erased
 on extraction.
@@ -104,7 +109,7 @@ P1 means `x mod 260401 = 123`; P2 means two distinct integer variables have
 mathematical sum 123. Analysis includes execution prefixes, including programs
 that later fault; absence does not assert fault freedom or program termination.
 
-`-widen-delay N` delays interval/product widening (default 10 updates per point).
+`-widen-delay N` delays interval/product widening (default 20 updates per point).
 Residue widening is adaptive:
 
 - Acyclic merges retain their finite residue unions, including unions above 32.

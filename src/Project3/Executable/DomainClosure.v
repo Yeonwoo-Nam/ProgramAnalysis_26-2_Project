@@ -347,12 +347,12 @@ Proof.
   eapply memory_get_pair_valid;exact Ha.
 Qed.
 
-Lemma post_pair_valid vars a target e av offset k old : memory_valid vars a -> pair_valid old ->
-  pair_valid (post_pair a target e av offset k old).
+Lemma post_pair_valid vars a target e av offset form k old : memory_valid vars a -> pair_valid old ->
+  pair_valid (post_pair a target e av offset form k old).
 Proof.
   intros Ha Hold;destruct k as [x y];unfold post_pair.
   destruct (string_mem _ _);[|exact Hold].
-  destruct e;try (destruct offset; [split; apply imeet_valid|apply numeric_pair_valid]).
+  destruct e; try (destruct offset, form; try (split; apply imeet_valid); apply numeric_pair_valid).
   eapply mathematical_pair_valid;exact Ha.
 Qed.
 
@@ -372,7 +372,8 @@ Proof.
       inversion Hd;subst d. destruct (proj2(proj2 Ha) p q old Hold) as [Hp [Hq Hvalid]].
       split;[exact Hp|split;[exact Hq|]].
       exact (@post_pair_valid vars a x e (evaluate w (env a) e)
-        (checked_offset w (env a) x e) (p,q) old Ha Hvalid).
+        (checked_offset w (env a) x e) (affine_assignment w (checked_offset w (env a) x e) e)
+        (p,q) old Ha Hvalid).
     + exact (proj2(proj2 Ha) p q d Hd).
 Qed.
 
@@ -572,12 +573,24 @@ Proof.
   intros p i Hi x Hx;unfold variables;apply nodup_In;eapply compile_instruction_scope;eassumption.
 Qed.
 
+Lemma filter_jump_literal_valid w vars e l a : state_valid vars a -> incl (variables_expr e) vars ->
+  state_valid vars (filter_jump_literal w e l a).
+Proof.
+  intros Ha He. apply filter_valid; [exact Ha|].
+  intros x Hx. cbn [variables_expr] in Hx. apply in_app_iff in Hx as [Hx|[]].
+  exact (He x Hx).
+Qed.
+
 Lemma target_valid w vars e p a : state_valid vars a -> incl (variables_expr e) vars ->
   state_valid vars (target w e p a).
+Proof. intros Ha He; destruct p; cbn [target]; auto using filter_jump_literal_valid. Qed.
+
+Lemma jump_edge_state_valid w vars e edge a : state_valid vars a -> incl (variables_expr e) vars ->
+  state_valid vars (jump_edge_state w e edge a).
 Proof.
-  intros Ha He;destruct p;cbn [target];try exact Ha;apply filter_valid;[exact Ha| |exact Ha|];
-    intros x Hx;cbn [variables_expr] in Hx;apply in_app_iff in Hx;destruct Hx as [Hx|Hx];
-    [apply He,Hx|contradiction|apply He,Hx|contradiction].
+  intros Ha He. destruct edge as [q [l|]]; cbn [jump_edge_state].
+  - apply filter_jump_literal_valid; assumption.
+  - destruct e; cbn [jump_target]; auto using target_valid.
 Qed.
 
 Lemma successors_valid w c vars p a : code_scoped c vars -> state_valid vars a ->
@@ -592,10 +605,8 @@ Proof.
     intros y Hy;apply Hscope;right;exact Hy.
   - destruct Hin as [Heq|H];[inversion Heq;subst;exact Ha|contradiction].
   - destruct Hin as [Heq|[Heq|H]];try contradiction;inversion Heq;subst b;apply filter_valid;assumption.
-  - change (In (q,b) (map (fun dest => (dest,jump_target w e dest a)) (jump_destinations c e))) in Hin.
-    apply in_map_iff in Hin;destruct Hin as [dest [Heq Hdest]];inversion Heq;subst b.
-    destruct e; cbn [jump_target] in *; try exact Ha;
-      apply target_valid;assumption.
+  - apply in_map_iff in Hin as [edge [Heq _]]. inversion Heq; subst b.
+    apply jump_edge_state_valid; assumption.
 Qed.
 
 Lemma rs_join_upper a b : RS.rleb a (canonical_set(RS.rjoin a b))=true /\

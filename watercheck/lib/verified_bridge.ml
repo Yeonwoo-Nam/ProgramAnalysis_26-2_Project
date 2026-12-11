@@ -45,7 +45,7 @@ let residue_policy ~residue_limit ~residue_delay =
   let residue_delay = Z.of_int residue_delay in
   Core.{residue_ceiling;residue_delay;track_cycles=true}
 
-let default_widen_delay = 10
+let default_widen_delay = 20
 let default_narrowing_mode = Core.NarrowIfMaybe
 
 let analyze_with ?(widen_delay = default_widen_delay) ?(residue_limit = 32)

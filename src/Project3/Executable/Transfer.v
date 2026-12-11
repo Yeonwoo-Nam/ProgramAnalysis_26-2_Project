@@ -1,4 +1,4 @@
-From DAnalyzer.Project3.Executable Require Export Backward.
+From DAnalyzer.Project3.Executable Require Export Affine.
 From Stdlib Require Import SetoidList.
 Import ListNotations.
 Set Implicit Arguments.
@@ -34,11 +34,13 @@ Definition checked_offset w (a : cells) target e :=
 
 Definition offset_for target delta x := if string_dec x target then delta else 0.
 
-(* Keep the tighter bounds from the translated relation and the new operands. *)
+(* Intersect the bounds and retain the relational congruence when it is tighter. *)
+Definition refine_pair_scalar fresh relation :=
+  {| fi := imeet (fi fresh) (fi relation);
+     fc := if cleb (fc relation) (fc fresh) then fc relation else fc fresh |}.
+
 Definition refine_shift old fresh delta :=
-  let shifted := sadd old (sconst delta) in
-  {| fi := imeet (fi fresh) (fi shifted);
-     fc := if cleb (fc shifted) (fc fresh) then fc shifted else fc fresh |}.
+  refine_pair_scalar fresh (sadd old (sconst delta)).
 
 Definition shifted_pair target delta x y old fresh :=
   let dx := offset_for target delta x in
@@ -46,7 +48,13 @@ Definition shifted_pair target delta x y old fresh :=
   PairInfo (refine_shift (sum_info old) (sum_info fresh) (dx+dy))
            (refine_shift (diff_info old) (diff_info fresh) (dx-dy)).
 
-Definition post_pair a target e av offset (k : string*string) old :=
+Definition affine_assignment w (offset : option Z) e :=
+  match offset, e with
+  | Some _, _ | _, Var _ => None
+  | None, _ => if exact_integers w then linearize e else None
+  end.
+
+Definition post_pair a target e av offset form (k : string*string) old :=
   let '(x,y):=k in
   if string_mem target [x;y] then
     match e with
@@ -55,7 +63,14 @@ Definition post_pair a target e av offset (k : string*string) old :=
         let fresh := numeric_pair (SMap.add target av (env a)) x y in
         match offset with
         | Some delta => shifted_pair target delta x y old fresh
-        | None => fresh
+        | None =>
+            match form with
+            | Some f =>
+                let relation := substituted_pair a target f x y in
+                PairInfo (refine_pair_scalar (sum_info fresh) (sum_info relation))
+                         (refine_pair_scalar (diff_info fresh) (diff_info relation))
+            | None => fresh
+            end
         end
     end
   else old.
@@ -81,8 +96,9 @@ Fixpoint update_pairs (f : string * string -> pair_info -> pair_info) (old : pai
 Definition assign_memory w a x e :=
   let av:=evaluate w (env a) e in
   let offset := checked_offset w (env a) x e in
+  let form := affine_assignment w offset e in
   AM (SMap.add x av (env a))
-    (update_pairs (post_pair a x e av offset) (relational a) (incident_pairs a x)).
+    (update_pairs (post_pair a x e av offset form) (relational a) (incident_pairs a x)).
 
 Definition assign w (a : state) x e := match a with
 | None => None | Some a => normalize (assign_memory w a x e) end.
@@ -90,17 +106,33 @@ Definition assign w (a : state) x e := match a with
 Definition store w a x e := match a with None => None | Some m =>
   fold_right Memory.join None (map (fun y => assign w a y e) (locations (get (env m) x))) end.
 
-Definition target w e p a := match p with
-| End => a | Normal l | Ghost l => Backward.filter w (Binary Syntax.Eq e (Lit l)) true a end.
+Definition filter_jump_literal w e l a := Backward.filter w (Binary Syntax.Eq e (Lit l)) true a.
 
-Definition jump_destinations c e := match e with
-| Lit l => [dispatch c l]
-| _ => match variable_jump_literals c e with
-       | Some values => map (dispatch c) values | None => points c end
+(* Keep the literal on finite jump edges. Several unmatched literals can
+   dispatch to End, and each contribution needs its own equality filter. *)
+Definition jump_edges c e : list (point * option Z) :=
+  match variable_jump_literals c e with
+  | Some values => map (fun l => (dispatch c l,Some l)) values
+  | None => match e with
+            | Lit l => [(dispatch c l,None)]
+            | _ => map (fun q => (q,None)) (points c)
+            end
+  end.
+
+Definition jump_destinations c e := map fst (jump_edges c e).
+
+Definition target w e p a := match p with
+| End => a | Normal l | Ghost l => filter_jump_literal w e l a
 end.
 
 Definition jump_target w e p a := match e with
 | Lit _ => a | _ => target w e p a end.
+
+Definition jump_edge_state w e (edge : point * option Z) a :=
+  match edge with
+  | (_,Some l) => filter_jump_literal w e l a
+  | (q,None) => jump_target w e q a
+  end.
 
 Definition successors w c p a : list (point*state) := match fetch p c with
 | None => []
@@ -108,7 +140,7 @@ Definition successors w c p a : list (point*state) := match fetch p c with
 | Some (IWrite x e q) => [(q,store w a x e)]
 | Some (INop q) => [(q,a)]
 | Some (ITest e yes no) => [(yes,Backward.filter w e true a);(no,Backward.filter w e false a)]
-| Some (IJump e) => map (fun q => (q,jump_target w e q a)) (jump_destinations c e)
+| Some (IJump e) => map (fun edge => (fst edge,jump_edge_state w e edge a)) (jump_edges c e)
 end.
 
 (* Lemmas and theorems. *)
@@ -189,15 +221,21 @@ Proof.
     replace (u-0) with u by ring. exact Hu.
 Qed.
 
+Lemma refine_pair_scalar_sound fresh relation n :
+  smem fresh n -> smem relation n -> smem (refine_pair_scalar fresh relation) n.
+Proof.
+  intros Hfresh Hrelation. split.
+  - apply imeet_spec. exact (conj (proj1 Hfresh) (proj1 Hrelation)).
+  - cbn [refine_pair_scalar fc]. destruct (cleb _ _);
+      [exact (proj2 Hrelation)|exact (proj2 Hfresh)].
+Qed.
+
 Lemma refine_shift_sound old fresh delta n :
   smem old n -> smem fresh (n+delta) -> smem (refine_shift old fresh delta) (n+delta).
 Proof.
   intros Hold Hfresh.
-  pose proof (sadd_sound Hold (sconst_sound delta)) as Hshift.
-  split.
-  - apply imeet_spec. exact (conj (proj1 Hfresh) (proj1 Hshift)).
-  - cbn [refine_shift fc]. destruct (cleb _ _);
-      [exact (proj2 Hshift)|exact (proj2 Hfresh)].
+  apply refine_pair_scalar_sound; [exact Hfresh|].
+  exact (sadd_sound Hold (sconst_sound delta)).
 Qed.
 
 Lemma shifted_pair_sound target delta x y old fresh u v :
@@ -215,14 +253,24 @@ Proof.
     replace (u-dx-(v-dy)+(dx-dy)) with (u-v) in H by ring. exact (H Hfd).
 Qed.
 
-Lemma post_pair_sound w a m target e av offset v x y old :
+Lemma affine_assignment_sound w offset e f :
+  affine_assignment w offset e = Some f ->
+  exact_integers w = true /\ linearize e = Some f.
+Proof.
+  unfold affine_assignment.
+  destruct offset, e; try discriminate;
+    destruct (exact_integers w) eqn:Hw; try discriminate; auto.
+Qed.
+
+Lemma post_pair_sound w a m target e av offset form v x y old :
   checked_offset w (env a) target e=offset ->
+  affine_assignment w offset e=form ->
   represents a m -> eval w m e v -> cell_mem av (Some v) ->
   (forall u t, m x=Some (Int u) -> m y=Some (Int t) -> pair_mem old u t) ->
   forall u t, update m target v x=Some (Int u) -> update m target v y=Some (Int t) ->
-  pair_mem (post_pair a target e av offset (x,y) old) u t.
+  pair_mem (post_pair a target e av offset form (x,y) old) u t.
 Proof.
-  intros Hoff Ha He Hav Hold u t Hx Hy. unfold post_pair.
+  intros Hoff Hform Ha He Hav Hold u t Hx Hy. unfold post_pair.
   pose proof (@numeric_pair_sound _ (update m target v) x y u t
     (@cells_set_sound (env a) m target av v (proj1 Ha) Hav) Hx Hy) as Hfresh.
   destruct (string_mem target [x;y]) eqn:Htarget.
@@ -232,7 +280,14 @@ Proof.
       destruct (@checked_offset_sound w (env a) m target e v delta Hoff (proj1 Ha) He)
         as [z [Hz ->]].
       apply shifted_pair_sound; [apply Hold; eapply inverse_shift_lookup; eassumption|exact Hfresh]. }
-    destruct e as [|source| | | | | |]; try (destruct offset; [apply Hshift; reflexivity|exact Hfresh]).
+    assert (Haffine:forall f, form=Some f -> pair_mem (substituted_pair a target f x y) u t).
+    { intros f Hf. rewrite Hf in Hform. apply affine_assignment_sound in Hform as [Hw Hl].
+      eapply substituted_pair_sound; eassumption. }
+    destruct e as [|source| | | | | |]; try (
+      destruct offset; [apply Hshift; reflexivity|];
+      destruct form as [f|]; [|exact Hfresh];
+      specialize (Haffine f eq_refl) as [Hs Hd];
+      destruct Hfresh; split; apply refine_pair_scalar_sound; assumption).
     inversion He; subst. rewrite (@copied_lookup m target source v x H0) in Hx.
     rewrite (@copied_lookup m target source v y H0) in Hy.
     eapply mathematical_pair_sound; eauto.
@@ -337,34 +392,30 @@ Proof.
   pose proof (proj1 Ha x) as H. rewrite Hx in H. exact H.
 Qed.
 
+Lemma filter_jump_literal_sound w e a m z : 0<=w -> gamma a m -> eval w m e (Int z) ->
+  gamma (filter_jump_literal w e z a) m.
+Proof.
+  intros Hw Ha He. unfold filter_jump_literal.
+  eapply filter_sound with (z:=1); try eassumption; [|cbn [truth]; lia].
+  replace 1 with (binary w Syntax.Eq z z) by (cbn [binary];now rewrite Z.eqb_refl).
+  apply EBinary; [exact He|constructor].
+Qed.
+
 Lemma target_sound w c e a m z : 0<=w -> gamma a m -> eval w m e (Int z) ->
   gamma (target w e (dispatch c z) a) m.
 Proof.
   intros Hw Ha He. unfold dispatch.
-  destruct (fetch (Normal z) c), (fetch (Ghost z) c); cbn [target]; try exact Ha;
-    eapply filter_sound with (z:=1); try eassumption; try (cbn [truth];lia).
-  all: replace 1 with (binary w Syntax.Eq z z) by (cbn [binary];rewrite Z.eqb_refl;reflexivity);
-    apply EBinary; [exact He|constructor].
+  destruct (fetch (Normal z) c), (fetch (Ghost z) c); cbn [target];
+    auto using filter_jump_literal_sound.
 Qed.
 
 Lemma jump_destinations_in c e q : In q (jump_destinations c e) -> In q (points c).
 Proof.
-  destruct e; cbn [jump_destinations variable_jump_literals]; try (intros H; exact H).
-  - intros [<-|[]]; apply dispatch_in.
-  - destruct (JumpMap.find x (jump_literals c)) as [[values|]|]; try tauto.
-    intros H. apply in_map_iff in H. destruct H as [z [<- _]]. apply dispatch_in.
-Qed.
-
-Lemma jump_destination_sound w c e m z : eval w m e (Int z) -> jump_allowed c e z ->
-  In (dispatch c z) (jump_destinations c e).
-Proof.
-  destruct e; cbn [jump_destinations jump_allowed variable_jump_literals];
-    try (intros _ _; apply dispatch_in).
-  - intros H _. inversion H; subst; left; reflexivity.
-  - destruct (JumpMap.find x (jump_literals c)) as [[values|]|] eqn:Hfind;
-      try (intros _ _; apply dispatch_in).
-    intros _ Hz. unfold jump_allowed,variable_jump_literals in Hz.
-    rewrite Hfind in Hz. now apply in_map.
+  unfold jump_destinations, jump_edges.
+  destruct (variable_jump_literals c e) as [values|].
+  - rewrite map_map. intros H. apply in_map_iff in H as [l [<- _]]. apply dispatch_in.
+  - destruct e; try (rewrite map_map; intros H; now apply in_map_iff in H as [p [<- H]]).
+    intros [<-|[]]. apply dispatch_in.
 Qed.
 
 Lemma jump_target_sound w c e a m z : 0<=w -> gamma a m -> eval w m e (Int z) ->
@@ -372,6 +423,22 @@ Lemma jump_target_sound w c e a m z : 0<=w -> gamma a m -> eval w m e (Int z) ->
 Proof.
   intros Hw Ha He. destruct e; cbn [jump_target]; try exact Ha;
     eapply target_sound; eauto.
+Qed.
+
+Lemma jump_edges_sound w c e a m z : 0<=w -> gamma a m -> eval w m e (Int z) ->
+  jump_allowed c e z ->
+  exists guard, In (dispatch c z,guard) (jump_edges c e) /\
+    gamma (jump_edge_state w e (dispatch c z,guard) a) m.
+Proof.
+  intros Hw Ha He Hallowed. unfold jump_edges, jump_allowed in *.
+  destruct (variable_jump_literals c e) as [values|].
+  - exists (Some z). split.
+    + apply in_map_iff. exists z. auto.
+    + apply filter_jump_literal_sound; assumption.
+  - exists None. split.
+    + destruct e; try (apply in_map_iff; exists (dispatch c z); split; [reflexivity|apply dispatch_in]).
+      inversion He; subst. now left.
+    + apply jump_target_sound; assumption.
 Qed.
 
 Theorem local_simulation w c p a m q n : 0<=w -> gamma a m -> step w c (p,m) (q,n) ->
@@ -385,7 +452,7 @@ Proof.
   - destruct b.
     + eexists. split; [left;reflexivity|eapply filter_sound;eauto].
     + eexists. split; [right;left;reflexivity|eapply filter_sound;eauto].
-  - exists (jump_target w e (dispatch c z) a). split.
-    + apply in_map_iff. exists (dispatch c z). split; [reflexivity|eapply jump_destination_sound;eauto].
-    + eapply jump_target_sound;eauto.
+  - edestruct jump_edges_sound as [guard [Hin Hstate]]; try eassumption.
+    eexists. split; [|exact Hstate].
+    exact (in_map (fun edge => (fst edge,jump_edge_state w e edge a)) _ _ Hin).
 Qed.

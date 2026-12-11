@@ -207,8 +207,9 @@ Proof.
   - destruct Hin as [Heq|H];[inversion Heq;subst q;eapply instruction_target_in_solver;[exact Hi|left;reflexivity]|contradiction].
   - destruct Hin as [Heq|[Heq|H]];try contradiction;inversion Heq;subst q;
       eapply instruction_target_in_solver;[exact Hi|left;reflexivity|exact Hi|right;left;reflexivity].
-  - apply in_map_iff in Hin;destruct Hin as [dest [Heq Hdest]];inversion Heq;subst q.
-    apply points_in_solver; eapply jump_destinations_in; exact Hdest.
+  - apply in_map_iff in Hin as [edge [Heq Hdest]]. inversion Heq; subst q.
+    apply points_in_solver, (@jump_destinations_in c e).
+    exact (in_map fst _ _ Hdest).
 Qed.
 
 Lemma successors_bottom w c p q b : In (q,b) (successors w c p None) -> b=None.
@@ -218,7 +219,8 @@ Proof.
   - destruct Hin as [Heq|H];[inversion Heq;reflexivity|contradiction].
   - destruct Hin as [Heq|H];[inversion Heq;reflexivity|contradiction].
   - destruct Hin as [Heq|[Heq|H]];try contradiction;inversion Heq;reflexivity.
-  - apply in_map_iff in Hin;destruct Hin as [dest [Heq Hdest]];inversion Heq;subst;destruct e, q;reflexivity.
+  - apply in_map_iff in Hin as [[q' [l|]] [Heq _]]; inversion Heq; subst;
+      destruct e, q; reflexivity.
 Qed.
 
 Lemma edge_closed_monotone w c i j p : edge_closed w c i p -> invariant_le i j ->

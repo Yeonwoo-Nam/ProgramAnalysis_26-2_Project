@@ -15,12 +15,13 @@ Give the Project 4 evaluator mathematical integer semantics. Reuse the
 extracted runtime's checked machine fast path and exact fallback. Remove
 word-range restrictions from the abstract transfers, so an unbounded interval
 stays unbounded and the existing rule for `x := x + k` can always translate
-stored pair sums and differences on successful assignments. Extend that
-transfer to `x := ±y + k` by substituting the old value of `y` into the
-stored relations. For instance, `x := 123 - y` establishes `x + y = 123`.
+stored pair sums and differences on successful assignments. For an affine
+assignment, normalize the right-hand side, substitute it for the assigned
+variable in each affected sum and difference, and bound the resulting form in
+the incoming state. For instance, `z := 2*x - y + 7` gives `z + y = 2*x + 7`.
 [Word semantics](../../src/Project3/Skeleton/Semantics.v#L18) ·
 [Integer runtime](../../watercheck/verified_core/int_runtime.ml) ·
-[Existing pair translation](../../src/Project3/Executable/Transfer.v#L18)
+[Affine substitution](../../src/Project3/Executable/Affine.v)
 
 Put the fewer-than-50 variable bound, guard form and RHS write restriction,
 literal-only writes to jump variables, exclusion of their addresses, and
@@ -46,12 +47,13 @@ the program and solver settings and computes the tables used by the analyzer.
 Project 3 already dispatches literal gotos directly. For `goto r`, collect
 the signed literals assigned to `r` in one prepass and dispatch each through
 the existing label lookup, including ghost labels and `End` for unmatched
-values. The absence of `&r` prevents indirect writes to `r`. At the jump,
-keep only values the incoming abstract state permits and refine each
-contribution to the corresponding literal. Share the finite edges between
-forward propagation, narrowing, and the invariant checker.
-[Existing jump transfer](../../src/Project3/Executable/Transfer.v#L76) ·
-[Dispatch](../../src/Project3/Skeleton/ControlFlow.v#L81)
+values. The absence of `&r` prevents indirect writes to `r`. Preserve the
+literal on each edge and filter by equality before contributing to its
+destination. If several literals dispatch to `End`, join their filtered
+states there. Forward propagation, narrowing, and the invariant checker use
+the same edge transfer.
+[Jump transfer](../../src/Project3/Executable/Transfer.v#L110) ·
+[Dispatch](../../src/Project3/Skeleton/ControlFlow.v#L189)
 
 If joins at shared blocks still mix caller states, partition selected states
 by the return variable's literal value. Assignments update the partition key.

@@ -88,9 +88,12 @@ def main():
             p = run([BIN, "-analyze", SWITCH / f"examples/{n}.d"])
             require(p.returncode == 0 and p.stdout == expected + "\n", (n, p))
 
-        for name in ("09.d", "10.d", "11.d", "12.d"):
+        for name in ("09.d", "10.d", "11.d", "12.d", "13.d", "14.d"):
             p = run([BIN, "-analyze", SWITCH / "examples/no-watermark" / name], timeout=30)
             require(p.returncode == 0 and p.stdout == "\n", (name, p))
+        p = run([BIN, "-analyze", "-stats", SWITCH / "examples/watermark/10.d"])
+        require(p.returncode == 0 and "(end," not in p.stdout
+                and "candidates=144" in p.stderr.split(), p)
 
         def differential(text, inputs=(), expected=None):
             source.write_text(text + "\n")

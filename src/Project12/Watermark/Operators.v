@@ -1,6 +1,6 @@
 From Stdlib Require Import Lia Ring Bool.
 From DAnalyzer.Project12.Watermark Require Export Numeric.
-From DAnalyzer.Common Require Export ScalarCase.
+From DAnalyzer.Common Require Export ScalarCase LinearTerms.
 Import ListNotations.
 Set Implicit Arguments.
 Open Scope Z_scope.
@@ -22,22 +22,7 @@ Definition deref_value a x :=
   | SUnknown => vtop
   end.
 
-Definition Terms := list (Var * Z).
-
-Fixpoint linear_sum (m : Memory) (ts : Terms) := match ts with
-  | [] => 0 | (x,k)::ts => k*m(addr M x)+linear_sum m ts end.
-
-Fixpoint add_term x k (ts : Terms) := match ts with
-  | [] => if Z.eqb k 0 then [] else [(x,k)] | (y,j)::ts =>
-    if string_dec x y then
-      if Z.eqb (k+j) 0 then ts else (y,k+j)::ts
-    else (y,j)::add_term x k ts end.
-
-Fixpoint merge_terms (ts us : Terms) := match ts with
-  | [] => us | (x,k)::ts => add_term x k (merge_terms ts us) end.
-
-Definition scale_terms k (ts : Terms) :=
-  if Z.eqb k 0 then [] else map (fun p => (fst p,k*snd p)) ts.
+Definition linear_sum (m : Memory) := LinearTerms.linear_sum (fun x => m (addr M x)).
 
 Inductive Opaque := ORead | ODeref (x : Var).
 Definition OpaqueTerms := list (Opaque * Z).

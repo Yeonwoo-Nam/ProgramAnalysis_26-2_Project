@@ -75,9 +75,10 @@ Definition source_contribution w c p k a acc := match fetch p c with
 | Some(ITest e yes no) =>
     let next:=if key_eq_dec(point_key yes)k then Memory.join acc (Backward.filter w e true a) else acc in
     if key_eq_dec(point_key no)k then Memory.join next (Backward.filter w e false a) else next
-| Some(IJump e) => fold_left (fun acc q =>
-    if key_eq_dec (point_key q) k then Memory.join acc (jump_target w e q a) else acc)
-    (jump_destinations c e) acc
+| Some(IJump e) => fold_left (fun acc edge =>
+    if key_eq_dec (point_key (fst edge)) k
+    then Memory.join acc (jump_edge_state w e edge a) else acc)
+    (jump_edges c e) acc
 end.
 Definition source_incoming w c k i a (row : point*list(Z*Z)) :=
   if in_dec key_eq_dec k (snd row) then
@@ -114,7 +115,8 @@ Proof.
   - destruct H as [H|H];[inversion H;subst;cbn;tauto|contradiction].
   - destruct H as [H|H];[inversion H;subst;cbn;tauto|contradiction].
   - destruct H as [H|[H|H]];try contradiction;inversion H;subst;cbn;tauto.
-  - apply in_map_iff in H;destruct H as [r [H Hr]];inversion H;subst;exact Hr.
+  - apply in_map_iff in H as [edge [Heq Hin]]. inversion Heq; subst.
+    unfold jump_destinations. now apply in_map.
 Qed.
 Lemma target_join_absent w c p a k acc : ~In k (map point_key (point_destinations c p)) ->
   fold_left (target_join k) (successors w c p a) acc=acc.
